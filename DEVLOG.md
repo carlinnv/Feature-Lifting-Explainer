@@ -1028,3 +1028,186 @@
 - Headless Chrome at 1400×900 and 390×844: prediction button records a choice and shows the reply; degree 1/2/4/9 update counter, boundary, both readouts and the plot note (counter turns gold at 54 features); test readout never turns green; shuffle at degree 4 → training 100%, test "—", button reads "Restore real labels"; restore and re-shuffle give identical results; feature list shows 14 terms at degree 4; test points toggle; noise 0.35/0.05 changes test accuracy (64%/97%) and removes the chart dots, which return at 0.2; step 11 chart has 3 lines and 3 dots; scrolling back to step 8 shows the XOR challenge. No console errors except a `favicon.ico` 404 from the local preview server.
 
 **Next Steps (planned, not done):** User review and revision of all draft wording (steps 9–11, plot note, readout labels); decide whether to keep λ = 1e-5 and seed 25; optionally mention in step 11 that test accuracy levels off rather than collapsing; prepare the Q&A topics in the spec's section 8.
+
+## 2026-11-29: Sandbox reworked: prediction + drag-and-drop "Try it yourself" (summary step removed)
+
+**Task:** "instead of making three separate sections, i want a "try it yourself" section. include the first section that asks the user to guess how many features would help. the try it yourself should have a drag and drop to add features and see how it affects the boundary."
+
+**User decisions (asked by Claude Code before implementing):**
+- Step 11 ("What happened?" + 50-dataset summary chart): **remove it**. The section is now two steps: prediction (9) and Try it yourself (10).
+- Prediction: **keep the three buttons**, reworded around "how many features".
+- Controls kept in the sandbox: **the two readouts and "Show test points"**. Removed: degree slider, Shuffle labels, Noise slider.
+
+**Changes (completed, by Claude Code; wording is draft wording by Claude Code):**
+- Step 9: title "How many features should we add?"; buttons "The more features, the better" / "After a few, extra features stop mattering" / "Too many features can make it worse". Still shows the straight-line fit.
+- Step 10 "Try it yourself": new `FeatureDragDrop.svelte`. A "Your features" drop zone (starts with x₁, x₂) above a palette of every term x₁ᵃx₂ᵇ grouped by degree (1–4 open, 5–10 in a collapsed "More features" list). Drag a chip into the zone to add it, drag it out to remove it; tapping (or Enter/Space) does the same. Each degree row has a "+ all" button, since high degrees have many terms. "Reset" goes back to x₁, x₂. Chips already added are dimmed in the palette. Below: the features/points counter (gold at ≥ 30), training and test readouts, Show test points. The reader's prediction is shown as a one-line reminder at the top of the card.
+- Drag and drop uses pointer events (not the HTML5 drag-and-drop API, which doesn't fire for touch), with a floating "ghost" chip and the zone highlighting gold while hovered. Chips use `touch-action: none` so a drag on a phone doesn't scroll the page (starting a scroll on a chip therefore doesn't work; scrolling elsewhere on the card does).
+- Plot note handles any feature set: no features ("can't tell any points apart"), x₁+x₂ only ("straight line"), otherwise "cutting an N-dimensional space with a flat cut" (+ "We can't draw that…" when N > 3).
+- `polyClassifier.fit` now takes either a degree or a list of terms; an empty list gives a bias-only model (no boundary drawn). Degree-based fits are unchanged (identical weights checked), so `scripts/investigate.js` still works.
+- Store: `sandbox.selected` (term keys), `add`/`remove`/`reset`; removed degree/shuffled/noise. Dataset is fixed at the default noise and seed 25.
+- `Readout.svelte`: removed the `unavailable` ("—") mode, which only existed for shuffled labels; `label` and `celebrate` kept.
+- Not shown on the site any more but left in the repo (as offered in the question): `SummaryChart.svelte`, `scripts/investigate.js`, `src/data/investigation.json` (useful for the presentation Q&A). `shuffleLabels` stays in `noisyCircles.js` for the script.
+
+**Files Modified:** `src/components/FeatureDragDrop.svelte` (new), `src/components/Index.svelte`, `src/stores/explainer.svelte.js`, `src/utils/polyClassifier.js`, `src/components/three/SandboxScene2D.svelte`, `src/components/Readout.svelte`
+
+**Issues Encountered:**
+- After dragging a chip out of the list, the next tap was ignored: the flag that skips the click following a drag was never cleared, because the removed chip never received that click.
+- With dozens of features the "Your features" box grew to fill the screen.
+- In the first phone test run, touches landed on the sticky plot (top 55% of a phone screen) because the test scrolled the chips under it; this was a problem in the test script, not the page.
+
+**Resolution:** The flag is now cleared on the next pointer press and after 50 ms. The feature box is capped at about four rows and scrolls. The test now scrolls the card to just below the plot, as a reader would.
+
+**Testing (run by Claude Code; not yet tested by the user):**
+- Node: term-list fit equals degree fit at degree 3; empty list → 50% (one color); x₁² + x₂² alone → 100% training, 85% test.
+- `npm run build` succeeds with no new warnings.
+- Headless Chrome, 1400×900 with a real mouse drag and 390×844 with real touch events: dragging x₁² and x₂² in → 100% / 81% and an ellipse boundary; dragging x₁ out → 100% / 85%; tapping x₁ back in works; "+ all" up to degree 4 → 100% / 79%, up to degree 9 → 54 features, counter gold, 100% / 77%; Show test points toggles; Reset → x₁, x₂, 63% / 49%; removing both → 50% / 50% with the "no features" note; scrolling back to step 8 shows the XOR challenge. No console errors (apart from the local preview server's `favicon.ico` 404).
+
+**Next Steps (planned, not done):** User review of wording and of the drag-and-drop feel on a real phone/trackpad. Open layout question: when "More features" is expanded, the readouts sit below a long palette, so on desktop the reader has to scroll to see the scores. With step 11 gone, the "warning sign" interpretation from the spec (and the P3 limitation it covered) no longer appears anywhere on the site.
+
+## 2026-11-29: x₁² + x₂² as its own chip; step 9 rewritten without prediction buttons
+
+**Task:** (1) "why isn't x1^2 + x2^2 included" → after Claude Code explained it is redundant with x₁² and x₂², the user asked: "add x1^2 + x2^2 as its own chip". (2) "in the "how many features should we add?" question, introduce the idea of adding multiple features and why the assumption that adding more and more features is good. then, segue into the next section by stating that we will see why that assymption is not always true. remove the three guesses."
+
+**Changes (completed, by Claude Code; wording is draft wording by Claude Code):**
+- `polyClassifier.js`: a feature is now a sum of one or more terms (`parts`). Single terms work as before; the new `R2` feature is x₁² + x₂². `fit`, `logit` and `logitGrid` sum over parts. `compareTerms` orders a chosen list (x₁² + x₂² first among degree-2 features). The `termKey` helper was replaced by a `key` on each feature.
+- `FeatureDragDrop.svelte`: x₁² + x₂² is the first chip in the degree-2 row. Decision: "+ all" adds only the single terms (x₁², x₁x₂, x₂²), not x₁² + x₂², so the feature counts still match "every term up to degree d" (and the earlier numbers in this log).
+- Step 10 text: "Try the circle features x₁² and x₂² first" → "Try our circle feature x₁² + x₂² first".
+- Plot note: new one-feature case: "With one feature, the flat cut is just a cut at one value of that feature, like the plane height earlier." (it said "a 1-dimensional space with a flat cut").
+- Step 9 (user decision: no prediction buttons): removed the three guesses, the "Let's find out" reply, the "You predicted" reminder in step 10, and `sandbox.prediction` from the store. New card: adding several features at once (x₁², x₂², x₁·x₂, x₁³ …), each giving the flat cut one more direction to tilt in; why "more is always better" seems reasonable (one feature took us to a perfect score; a useless feature can just be ignored); the new dataset; then "Next, you'll choose the classifier's features yourself, and see why that assumption isn't always true."
+
+**Files Modified:** `src/utils/polyClassifier.js`, `src/components/FeatureDragDrop.svelte`, `src/stores/explainer.svelte.js`, `src/components/Index.svelte`
+
+**Issues Encountered:** x₁² + x₂² together with x₁² and x₂² is exactly redundant (perfectly collinear features). The small L2 penalty keeps the fit well defined (the same 100% / 85% as without it, 11 Newton steps), so nothing breaks; adding it next to x₁² and x₂² just changes nothing.
+
+**Resolution:** N/A (no fix needed). Observation, not yet used in the text: x₁² + x₂² **alone** gets 90% of training points (27/30) but **88% of new points**, better than x₁² and x₂² as separate features (100% / 85%). It can only make a circle centered at the origin, so it can't bend toward the noise.
+
+**Testing (run by Claude Code; not yet tested by the user):**
+- Node: x₁² + x₂² alone gives a boundary with the same radius (1.5401) at 0°, 45°, 90°, 200° (an exact circle); grid values match `logit`; degree-based fits unchanged; `scripts/investigate.js` output unchanged.
+- `npm run build` succeeds, no new warnings.
+- Headless Chrome, 1400×900 (mouse drag) and 390×844 (touch drag): step 9 has no buttons and shows the new text; dragging x₁² + x₂² in → x₁, x₂, x₁² + x₂², 100% / 85%; removing x₁ and x₂ → circle, 90% / 88%, with the new one-feature note; "+ all" on degree 2 adds x₁², x₁x₂, x₂² only. No console errors.
+
+**Next Steps (planned, not done):** User review of the new step 9 wording. Open from the previous entry: readouts below a long palette when "More features" is open; no "100% on training data is a warning sign" takeaway on the site since step 11 was removed. The x₁² + x₂²-alone result above could support that takeaway if wanted.
+
+## 2026-11-29: Palette simplified: no "degree" labels, degrees 5–10 removed
+
+**Task:** "the "degree 1" "degree 2" "degree 3" labels might be confusing. is it necessary to include them here?" (Claude Code answered no and removed them), then, mid-task: "remove the degree 5-10 options"
+
+**Changes (completed, by Claude Code):**
+- Palette rows no longer show "degree N" labels; the rows and dividers stay (they still group x₁/x₂, then squares, cubes, fourth powers). Each "+ all" button got an accessible label ("Add every feature in this row"). Nothing in the section uses the word "degree" any more.
+- User decision: the palette now stops at fourth-power terms (`PALETTE_DEGREE = 4`). Removed the collapsed "More features" list (degrees 5–10). Most features possible: 14 single terms + x₁² + x₂² = 15.
+
+**Files Modified:** `src/components/FeatureDragDrop.svelte`
+
+**Issues Encountered (consequences of the decision, flagged for the user):**
+- With at most 15 features and 30 training points, the counter's "More features than points." gold warning can no longer appear. Its code is still in `Index.svelte` but is unreachable.
+- The drop on new points is smaller than at high degrees: x₁² + x₂² alone 88%, x₁² and x₂² 85%, all 14 single terms 79%, all 15 (with x₁² + x₂²) 83%. Training stays at 100% from x₁², x₂² onward. Adding the redundant x₁² + x₂² changes the fit slightly because of the L2 penalty (it's "cheaper" to express the circle with it).
+
+**Resolution:** None applied; left for the user to decide (see Next Steps).
+
+**Testing (run by Claude Code; not yet tested by the user):** `npm run build` succeeds, no new warnings. Headless Chrome at 1400×900 and 390×844: 4 rows, no "degree" or "More features" text in the card, no collapsed list; "+ all" on every row plus x₁² + x₂² → 15 features, 100% / 83%, and the readouts stay in view on desktop. No console errors.
+
+**Next Steps (planned, not done):** Decide whether to remove the unreachable "More features than points" warning (or the whole counter). Open from earlier: no "100% on training data is a warning sign" takeaway on the site.
+
+## 2026-11-29: Feature counter removed
+
+**Task:** "remove the counter"
+
+**Changes (completed, by Claude Code):** Removed the "Features: N · Training points: 30" box from step 10, including its "More features than points." warning (unreachable since degrees 5–10 were removed), the `tooManyFeatures` value, the `N_TRAIN` import in `Index.svelte`, and the `.counter` styles. The number of features is still shown in the note under the plot ("…cutting a 15-dimensional space…").
+
+**Files Modified:** `src/components/Index.svelte`
+
+**Issues Encountered:** The first removal of the CSS cut out the `.counter-note {` line but left its body behind (stray declarations).
+
+**Resolution:** Removed the leftover lines before building.
+
+**Testing (run by Claude Code; not yet tested by the user):** `npm run build` succeeds, no new warnings. Headless Chrome at 1400×900 and 390×844: no counter element and no "Training points:" text on the page; adding every feature still gives 100% / 83%; desktop screenshot shows the readouts directly under the palette. No console errors.
+
+**Next Steps (planned, not done):** Open from earlier: no "100% on training data is a warning sign" takeaway on the site.
+
+## 2026-11-29: Drag and drop replaced with tap to add / tap to remove
+
+**Task:** "the drag and drop feature is a little buggy. sometimes, it doesn't drag fully into the box and just starts lagging. just make it tap instead of drag"
+
+**Changes (completed, by Claude Code; user decision: tap only):**
+- `FeatureDragDrop.svelte` replaced by `FeaturePicker.svelte` (renamed since it no longer drags). Removed all pointer-drag code (pointer capture, floating "ghost" chip, drop-zone hit test, gold "Drop here" highlight, the flag that skipped the click after a drag) and `touch-action: none` on chips. Tap a feature in the list to add it; tap a chip in "Your features" (it shows ×) to remove it. "+ all" and "Reset" unchanged. The "Your features" box now has a plain border instead of a dashed drop-zone border.
+- Text: palette hint "Drag a feature up to add it (or tap it)" → "Tap a feature to add it"; step 10 intro "Drag features into Your features to give them to the classifier." → "Tap a feature to add it to Your features, or tap it again there to take it away." (wording by Claude Code).
+
+**Files Modified:** `src/components/FeaturePicker.svelte` (new, replaces `src/components/FeatureDragDrop.svelte`, deleted), `src/components/Index.svelte`
+
+**Issues Encountered:** The user reported (not reproduced by Claude Code in headless Chrome) that drags sometimes didn't reach the box and lagged. Likely contributors: each refit + redraw happened during the drag, and on phones `touch-action: none` plus the sticky plot covering the top of the screen made the drop zone easy to miss. Not investigated further, since the drag was removed.
+
+**Resolution:** Drag removed (see Changes). A side benefit: a swipe that starts on a chip now scrolls the page on phones.
+
+**Testing (run by Claude Code; not yet tested by the user):** `npm run build` succeeds, no new warnings. Headless Chrome with real mouse clicks (1400×900) and real touch taps (390×844): tap x₁² + x₂² → added, 100% / 85%; tap x₁ and x₂ in the box → removed, circle, 90% / 88%; tap x₁x₂ → 97% / 86%; tapping an already-added (dimmed) feature does nothing; on the phone, a swipe starting on a chip scrolled the page 150 px without changing the features. No console errors.
+
+**Next Steps (planned, not done):** User to try tapping on a real phone/trackpad. Open from earlier: no "100% on training data is a warning sign" takeaway on the site.
+
+## 2026-11-29: Analysis: why test accuracy barely changes as features are added
+
+**Task:** "why is it that adding more features of the same degree does not seem to change the test accuracy?" (then "yes add it to the devlog")
+
+**Changes:** None (analysis only, by Claude Code).
+
+**Findings (computed on the sandbox dataset, seed 25, adding features one at a time; "area changed" = share of the plot whose predicted color flips compared with the previous step):**
+- x₁, x₂ → 49% test; + x₁² → 72% (38% of area changed); + x₂² → 30/30 training, 81% test; + x₁x₂ → 85%; + x₁³ → 85% (0.4%); + x₁²x₂ → 82% (5%); + x₁x₂², x₂³, x₁⁴, x₁³x₂ → 82% (≈1% each, except x₁x₂² 7%); + x₁²x₂² → 79% (11%); + x₁x₂³, x₂⁴ → 79% (≈1%).
+- Explanation: once all 30 training points are correct, a new feature can only push points farther from the boundary, and the small L2 penalty makes using it only slightly the cheapest option, so most additions move the boundary by ~1% of the plot. Changes come in jumps from a few features (x₁²x₂²), not by degree. Each test point is 0.2%, so small moves barely register.
+- Matches the 50-seed averages (`investigation.json`): 84% at degree 2 → 79% at degree 3–4 → flat ~78% up to 65 features.
+
+**Files Modified:** None.
+
+**Issues Encountered:** The "more features can hurt" effect is small and uneven in the sandbox's current range (up to fourth powers), so a reader adding features one by one mostly sees the test score stand still.
+
+**Resolution:** Pending; user asked how to make the drop more obvious (see next entry).
+
+**Testing:** Node script on the sandbox data (numbers above); no site changes.
+
+**Next Steps:** Options for a more visible drop (next entry).
+
+## 2026-11-29: Analysis: options for a more visible drop in test accuracy
+
+**Task:** "what can i do to make the drop in test accuracy more obvious?"
+
+**Changes:** None yet (analysis only, by Claude Code; options presented to the user).
+
+**Findings (average test accuracy over 40 random datasets per setting, 500 test points each; "drop" = best simple set minus all terms up to fourth powers):**
+
+| Training pts | Noise | λ | x₁²+x₂² alone | x₁², x₂² | all ≤ deg 2 | all ≤ deg 4 | drop |
+|---|---|---|---|---|---|---|---|
+| 30 | 0.2 | 1e-5 (current) | 88.7 | 87.7 | 84.2 | 78.9 | 9.8 |
+| 20 | 0.2 | 1e-5 | 88.2 | 86.5 | 81.4 | 76.2 | 12.0 |
+| 16 | 0.2 | 1e-5 | 87.9 | 86.0 | 79.8 | 75.6 | 12.3 |
+| 30 | 0.3 | 1e-5 | 78.5 | 77.3 | 74.1 | 67.5 | 11.0 |
+| 20 | 0.3 | 1e-5 | 78.1 | 76.2 | 71.3 | 63.6 | 14.5 |
+| 30 | 0.2 | 1e-9 | 88.7 | 87.7 | 84.0 | 77.4 | 11.3 |
+
+- The drop is already about 10 points with the current settings, but only when the comparison starts from x₁² + x₂² **alone**. The sandbox starts with x₁, x₂ already in, so a reader who follows the card ("try x₁² + x₂² first, then keep adding") compares ~85% with ~79–83% and sees a smaller, uneven change.
+- Fewer training points and more noise make the drop bigger (up to ~14 points) but lower every score; a smaller penalty (λ) adds only ~1.5 points.
+
+**Files Modified:** None.
+
+**Issues Encountered:** None.
+
+**Resolution:** Pending the user's choice.
+
+**Testing:** Node script on generated datasets (numbers above); no site changes.
+
+**Next Steps:** User to choose among: start the sandbox from x₁² + x₂² alone (or guide the reader there); show a "best test score so far" marker; fewer training points (would need re-checking the sandbox dataset).
+
+## 2026-11-29: Sandbox starts at x₁² + x₂² alone; "best so far" marker on the test readout
+
+**Task:** "do 1 and 2" (options 1 and 2 from the previous entry: start the sandbox from x₁² + x₂² alone, and show the best test score so far)
+
+**Changes (completed, by Claude Code; wording is draft wording by Claude Code):**
+- Store: the sandbox starts with only x₁² + x₂² (`START = ["r2"]`), and Reset returns there. Step 9 still shows the straight-line (x₁, x₂) fit. New `bestTest` (most test points right so far) and `recordTest()`; `Index.svelte` records the test score whenever it changes. Reset clears the best.
+- `Readout.svelte`: new optional `best` prop. Draws a gold tick on the bar at the best score and a note "Best so far: 88%"; when the current score is lower, the note becomes bold and adds "…, 6 points higher than now". Only the test readout uses it.
+- Step 10 text: "We've started the classifier with just our circle feature, x₁² + x₂². Now give it more: tap a feature to add it to Your features, or tap it again there to take it away. Each time, the computer finds the best flat cut and draws its gold boundary." plus "Keep an eye on the score for new test points. The gold mark shows the best it has been so far." (replaces "Try our circle feature … first, then keep adding more.")
+
+**Files Modified:** `src/stores/explainer.svelte.js`, `src/components/Readout.svelte`, `src/components/Index.svelte`
+
+**Issues Encountered:** On this dataset the visible drop depends on what the reader adds: keeping x₁² + x₂² and adding every other row gives 82% (6 points below the 88% start); removing x₁² + x₂² as well gives 79% (9 points). The 40-dataset average for "x₁² + x₂² alone vs. everything up to fourth powers" is about 10 points (previous entry).
+
+**Resolution:** Left as is; the "best so far" note shows whatever drop the reader reaches.
+
+**Testing (run by Claude Code; not yet tested by the user):** `npm run build` succeeds, no new warnings. Headless Chrome at 1400×900 and 390×844: step 10 starts with only x₁² + x₂², 90% / 88%, "Best so far: 88%"; + squares row → 100% / 85%, "Best so far: 88%, 3 points higher than now"; + cubes and fourth-power rows → 100% / 82%, "…6 points higher than now", gold tick at 88% on the bar; the training readout has no best marker; Reset → x₁² + x₂², 88%, best 88%. Screenshots checked at both sizes. No console errors.
+
+**Next Steps (planned, not done):** User review of the new step 10 wording. Open from earlier: no explicit "100% on training data is a warning sign" sentence on the site (the readouts now show it: 100% training next to a falling test score).

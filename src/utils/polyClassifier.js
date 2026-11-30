@@ -13,13 +13,32 @@ const TOL = 1e-9;
 
 // --- features ------------------------------------------------------------------------
 
+// A feature is a sum of one or more terms x1^a x2^b (`parts`). Most features are a single
+// term; the sandbox also offers x1² + x2² (the earlier sections' z) as one combined feature.
+// `a`, `b` on a feature give its degree (a + b) and sort order; `key` identifies it.
+const monomial = (a, b) => ({ key: `${a},${b}`, a, b, parts: [{ a, b }], html: termHtml(a, b) });
+
+// x1² + x2² as a single feature. Redundant if x1² and x2² are both also chosen (the classifier
+// can already build it from them), but on its own it gives an exact circle.
+export const R2 = {
+	key: "r2",
+	a: 2,
+	b: 0,
+	combined: true,
+	parts: [
+		{ a: 2, b: 0 },
+		{ a: 0, b: 2 }
+	],
+	html: "<i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup>"
+};
+
 // Every term x1^a x2^b with 1 ≤ a + b ≤ degree: by total degree, then by falling power of x1.
 const termCache = new Map();
 export function polyTerms(degree) {
 	if (!termCache.has(degree)) {
 		const terms = [];
 		for (let d = 1; d <= degree; d++) {
-			for (let a = d; a >= 0; a--) terms.push({ a, b: d - a, html: termHtml(a, d - a) });
+			for (let a = d; a >= 0; a--) terms.push(monomial(a, d - a));
 		}
 		termCache.set(degree, terms);
 	}
@@ -34,9 +53,25 @@ function termHtml(a, b) {
 
 export const featureCount = (degree) => ((degree + 1) * (degree + 2)) / 2 - 1;
 
-// Fills `out` with the feature values of one point (fast path, no allocation).
+// Feature by key (the sandbox's drag-and-drop list stores keys): "a,b" for x1^a x2^b, or "r2".
+export const termFromKey = (key) => {
+	if (key === R2.key) return R2;
+	const [a, b] = key.split(",").map(Number);
+	return monomial(a, b);
+};
+
+// Order for a chosen list: by degree, x1² + x2² before the other degree-2 terms, then by
+// falling power of x1 (same as polyTerms).
+export const compareTerms = (s, t) =>
+	s.a + s.b - (t.a + t.b) || (t.combined ? 1 : 0) - (s.combined ? 1 : 0) || t.a - s.a;
+
+// Fills `out` with the feature values of one point.
 function fillFeatures(x1, x2, terms, out) {
-	for (let k = 0; k < terms.length; k++) out[k] = x1 ** terms[k].a * x2 ** terms[k].b;
+	for (let k = 0; k < terms.length; k++) {
+		let v = 0;
+		for (const { a, b } of terms[k].parts) v += x1 ** a * x2 ** b;
+		out[k] = v;
+	}
 	return out;
 }
 
@@ -79,12 +114,15 @@ function solveSPD(A, b, k) {
 	return x;
 }
 
-// Logistic regression on the degree-`degree` features of `points` ({ x1, x2, label }),
-// predicting P(blue). Features are standardized with the training set's mean and std.
+// Logistic regression on the features of `points` ({ x1, x2, label }), predicting P(blue).
+// `features` is either a degree (every term up to it) or a list of terms ({ a, b }), in which
+// case only those are used (an empty list gives a bias-only model: one colour everywhere).
+// Features are standardized with the training set's mean and std.
 // Minimizes mean log-loss + (λ/2)·|w|² (bias not penalized) by damped Newton's method:
-// deterministic, so the same points and degree always give the same boundary.
-export function fit(points, degree, { lambda = LAMBDA } = {}) {
-	const terms = polyTerms(degree);
+// deterministic, so the same points and features always give the same boundary.
+export function fit(points, features, { lambda = LAMBDA } = {}) {
+	const terms = typeof features === "number" ? polyTerms(features) : features;
+	const degree = terms.reduce((m, t) => Math.max(m, t.a + t.b), 0);
 	const p = terms.length;
 	const n = points.length;
 	const k = p + 1; // weights + bias (last)
@@ -177,6 +215,7 @@ export function fit(points, degree, { lambda = LAMBDA } = {}) {
 	};
 	return {
 		degree,
+		terms,
 		weights,
 		bias,
 		mean: Array.from(mean),
@@ -202,7 +241,7 @@ export function accuracy(model, points) {
 // index = row·n + col, with x1 = −extent + (col + 0.5)·cell, x2 = −extent + (row + 0.5)·cell.
 // Each feature is a product of powers, so powers of each grid coordinate are computed once.
 export function logitGrid(model, n, extent) {
-	const terms = polyTerms(model.degree);
+	const terms = model.terms;
 	const p = terms.length;
 	const cell = (2 * extent) / n;
 	const D = model.degree;
@@ -225,7 +264,11 @@ export function logitGrid(model, n, extent) {
 		for (let col = 0; col < n; col++) {
 			const px = col * (D + 1);
 			let s = b0;
-			for (let j = 0; j < p; j++) s += wf[j] * pow[px + terms[j].a] * pow[py + terms[j].b];
+			for (let j = 0; j < p; j++) {
+				let v = 0;
+				for (const { a, b } of terms[j].parts) v += pow[px + a] * pow[py + b];
+				s += wf[j] * v;
+			}
 			out[row * n + col] = s;
 		}
 	}

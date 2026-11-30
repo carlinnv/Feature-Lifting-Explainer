@@ -109,7 +109,8 @@
 		}
 		return lines;
 	}
-	const lines = $derived(boundaryLines(logits));
+	// no features = one colour everywhere, so there is no boundary to draw
+	const lines = $derived(model.terms.length ? boundaryLines(logits) : []);
 
 	// --- test points (hollow, faint) -----------------------------------------------------
 	const testGeometry = new RingGeometry(0.045, 0.07, 20);

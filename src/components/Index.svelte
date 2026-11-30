@@ -22,16 +22,14 @@
 	import ChallengeScene3D from "$components/three/ChallengeScene3D.svelte";
 	import ChallengeScene2D from "$components/three/ChallengeScene2D.svelte";
 	import SandboxScene2D from "$components/three/SandboxScene2D.svelte";
-	import SummaryChart from "$components/SummaryChart.svelte";
-	import { polyTerms, MAX_DEGREE } from "$utils/polyClassifier.js";
-	import { DEFAULT_NOISE, N_TRAIN } from "$data/noisyCircles.js";
-	import investigation from "$data/investigation.json";
+	import FeaturePicker from "$components/FeaturePicker.svelte";
 	import { FEATURES, featureById, featureRange } from "$utils/features.js";
 	import { xor } from "$data/xor.js";
 	import { fade } from "svelte/transition";
 	import { circles } from "$data/circles.js";
 	import { scorePlane } from "$utils/lift.js";
 	import { gsap } from "gsap";
+	import { untrack } from "svelte";
 
 	// Title arrow: glide down to the first section (jump instead if the reader prefers
 	// reduced motion).
@@ -93,11 +91,10 @@
 
 	// Section 4.5: the XOR challenge replaces the visual with its own 3D (left) and 2D (right)
 	// views. The main scene stays mounted underneath (hidden) so scrolling back is seamless.
-	// The sandbox (steps 9–11) does the same with its own view on top.
+	// The sandbox (steps 9–10) does the same with its own view on top.
 	const inChallenge = $derived(step === 8);
 	const covered = $derived(step >= 8);
 	const inSandbox = $derived(step === 9 || step === 10);
-	const inSummary = $derived(step === 11);
 
 	const challengeCorrect = $derived(challengeScore.current.correct);
 	const challengeFeature = $derived(featureById(challenge.featureId));
@@ -120,23 +117,17 @@
 		submitMessage = "";
 	});
 
-	// Sandbox (steps 9–11). Draft wording by Claude Code; the user will revise.
-	const PREDICTIONS = [
-		{ id: "help", text: "More features always help" },
-		{ id: "plateau", text: "It stops mattering after a point" },
-		{ id: "hurt", text: "Too many features can hurt" }
-	];
-	const predictionText = $derived(PREDICTIONS.find((p) => p.id === sandbox.prediction)?.text);
-	const featureLabels = $derived(polyTerms(sandbox.degree).map((t) => t.html));
-	const tooManyFeatures = $derived(sandbox.features >= N_TRAIN);
-	const defaultNoise = $derived(Math.abs(sandbox.noise - DEFAULT_NOISE) < 1e-9);
-	// Numbers quoted in step 11 come straight from the chart's data, so the text can't drift.
-	const rowAt = (d) => investigation.rows.find((r) => r.degree === d);
-	const pctOf = (v) => Math.round(v * 100);
-	const bestTest = investigation.rows.reduce((a, b) => (b.test.mean > a.test.mean ? b : a));
-	const lastRow = investigation.rows.at(-1);
-	const firstPerfectTrain = investigation.rows.find((r) => r.train.mean >= 0.995);
-	const shuffledHigh = investigation.rows.find((r) => r.shuffled.mean >= 0.95);
+	// Sandbox (steps 9–10). Draft wording by Claude Code; the user will revise.
+	const nFeatures = $derived(sandbox.terms.length);
+	// the straight-line fit is exactly the starting x1, x2 pair
+	// Keep the sandbox's best test score so far (for the "Best so far" marker).
+	$effect(() => {
+		const c = sandbox.testScore.correct;
+		untrack(() => sandbox.recordTest(c));
+	});
+	const isLine = $derived(
+		nFeatures === 2 && sandbox.terms.every((t) => t.a + t.b === 1)
+	);
 
 	// 2-decimal display without "-0.00" (the x1·x2 slider passes through tiny negatives near 0)
 	const fmt = (v) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
@@ -207,18 +198,18 @@
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
 				</div>
 			{/if}
-			<!-- Sandbox (steps 9–10): its own 2D view on top; step 11 swaps it for the summary chart. -->
+			<!-- Sandbox (steps 9–10): its own 2D view on top of everything else. -->
 			{#if inSandbox}
 				<div class="view view-top" transition:fade={{ duration: 400 }}>
 					<Canvas toneMapping={NoToneMapping}>
 						{#if step === 9}
-							<SandboxScene2D model={sandbox.baseline} points={sandbox.realTrain} />
+							<SandboxScene2D model={sandbox.baseline} points={sandbox.train} />
 						{:else}
 							<SandboxScene2D
 								model={sandbox.model}
 								points={sandbox.train}
 								test={sandbox.test}
-								showTest={sandbox.showTest && !sandbox.shuffled}
+								showTest={sandbox.showTest}
 							/>
 						{/if}
 					</Canvas>
@@ -226,19 +217,19 @@
 					{#if step === 10}
 						<!-- ties back to the main linear-vs-curved idea (draft wording by Claude Code) -->
 						<p class="plot-note">
-							{#if sandbox.degree === 1}
+							{#if nFeatures === 0}
+								With no features, the classifier can't tell any points apart.
+							{:else if nFeatures === 1}
+								With one feature, the flat cut is just a cut at one value of that feature, like the
+								plane height earlier.
+							{:else if isLine}
 								Your classifier is cutting the 2D plot with a straight line.
 							{:else}
-								Your classifier is cutting a {sandbox.features}-dimensional space with a flat cut.
-								We can't draw that, but the cut is still flat.
+								Your classifier is cutting a {nFeatures}-dimensional space with a flat cut.
+								{#if nFeatures > 3}We can't draw that, but the cut is still flat.{/if}
 							{/if}
 						</p>
 					{/if}
-				</div>
-			{/if}
-			{#if inSummary}
-				<div class="view view-top" transition:fade={{ duration: 400 }}>
-					<SummaryChart highlightDegree={defaultNoise ? sandbox.degree : null} />
 				</div>
 			{/if}
 			<div class="view view-main">
@@ -579,69 +570,55 @@
 					</div>
 				</div>
 
-				<!-- Sandbox, step 9: the question and a prediction. Draft wording by Claude Code. -->
+				<!-- Sandbox, step 9: adding many features, and why "more is better" seems reasonable.
+				     Leads into step 10, which tests that assumption. (User decision: no prediction
+				     buttons.) Draft wording by Claude Code. -->
 				<div class="step" class:active={step === 9}>
 					<div class="card">
-						<h3 class="card-title">Is more always better?</h3>
+						<h3 class="card-title">How many features should we add?</h3>
 						<p>
-							We just saw one good feature turn an impossible problem into a perfect score. So what
-							if we keep adding features? Is more always better?
+							So far, we've added one new feature at a time. But nothing stops us from adding several
+							at once: <i>x</i><sub>1</sub><sup>2</sup>, <i>x</i><sub>2</sub><sup>2</sup>,
+							<i>x</i><sub>1</sub> · <i>x</i><sub>2</sub>, <i>x</i><sub>1</sub><sup>3</sup>, and so
+							on. Each new feature gives the flat cut one more direction to tilt in, so back on the
+							2D plot its boundary can bend into more and more shapes.
+						</p>
+						<p>
+							That makes it tempting to think that more features are always better. One good feature
+							took us from no straight line working to a perfect score. And if a feature turns out to
+							be useless, the classifier can just ignore it, so adding it shouldn't hurt.
 						</p>
 						<p>
 							Here's a new dataset, laid out like the first one but messier: the
 							<strong style:color={COLORS.blue}>blue</strong> and
 							<strong style:color={COLORS.red}>red</strong> points overlap a little, like real data
-							usually does. The gold line is the best straight line the computer could find.
+							usually does. The gold line is the best straight line the computer could find using
+							just <i>x</i><sub>1</sub> and <i>x</i><sub>2</sub>.
 						</p>
-						<p class="features-label">What do you think will happen?</p>
-						<div class="features" role="group" aria-label="Your prediction">
-							{#each PREDICTIONS as p (p.id)}
-								<button
-									class="feature-btn"
-									aria-pressed={sandbox.prediction === p.id}
-									onclick={() => (sandbox.prediction = p.id)}
-								>
-									{p.text}
-								</button>
-							{/each}
-						</div>
-						{#if sandbox.prediction}
-							<p class="prediction-reply" role="status" transition:fade={{ duration: 200 }}>
-								Let's find out. Scroll down to try it.
-							</p>
-						{/if}
+						<p>
+							Next, you'll choose the classifier's features yourself, and see why that assumption
+							isn't always true.
+						</p>
 					</div>
 				</div>
 
-				<!-- Sandbox, step 10: add features and watch both accuracies. Draft wording by Claude Code. -->
+				<!-- Sandbox, step 10: Try it yourself. Tap features to give them to the classifier and watch the
+				     boundary and both accuracies. Draft wording by Claude Code. -->
 				<div class="step" class:active={step === 10}>
 					<div class="card">
+						<h3 class="card-title">Try it yourself</h3>
 						<p>
-							<strong>Try it yourself:</strong> give the classifier more features. Each step adds
-							every combination of <i>x</i><sub>1</sub> and <i>x</i><sub>2</sub> up to that power
-							(degree 2 includes <i>x</i><sub>1</sub><sup>2</sup> and
-							<i>x</i><sub>2</sub><sup>2</sup>, which is all our circle feature needs). The
-							computer finds the best flat cut for you each time.
+							We've started the classifier with just our circle feature,
+							<i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup>. Now give it more:
+							tap a feature to add it to <strong>Your features</strong>, or tap it again there to
+							take it away. Each time, the computer finds the best flat cut and draws its gold
+							boundary.
 						</p>
-						<label class="slider">
-							<span class="slider-label">Features: every combination up to degree</span>
-							<input type="range" min="1" max={MAX_DEGREE} step="1" bind:value={sandbox.degree} />
-							<span class="slider-value">{sandbox.degree}</span>
-						</label>
-						<div class="counter" class:warn={tooManyFeatures}>
-							<span>Features: <b>{sandbox.features}</b></span>
-							<span aria-hidden="true">·</span>
-							<span>Training points: <b>{N_TRAIN}</b></span>
-							{#if tooManyFeatures}
-								<span class="counter-note">More features than points.</span>
-							{/if}
-						</div>
-						<details class="feature-list">
-							<summary>Show my features</summary>
-							<p>
-								{#each featureLabels as f, i (i)}<span class="term">{@html f}</span>{/each}
-							</p>
-						</details>
+						<p>
+							Keep an eye on the score for new test points. The gold mark shows the best it has
+							been so far.
+						</p>
+						<FeaturePicker />
 						<Readout
 							label="Training points (the ones it learned from)"
 							correct={sandbox.trainScore.correct}
@@ -652,77 +629,12 @@
 							correct={sandbox.testScore.correct}
 							total={sandbox.testScore.total}
 							celebrate={false}
-							unavailable={sandbox.shuffled
-								? "Random labels have no pattern, so there's nothing to test on new points."
-								: null}
+							best={sandbox.bestTest}
 						/>
-						<button
-							class="reveal-btn shuffle-btn"
-							aria-pressed={sandbox.shuffled}
-							onclick={() => (sandbox.shuffled = !sandbox.shuffled)}
-						>
-							{sandbox.shuffled ? "Restore real labels" : "Shuffle labels"}
-						</button>
-						{#if sandbox.shuffled}
-							<p class="snap-note" transition:fade={{ duration: 200 }}>
-								The training points now have random colors, so there's no real pattern left to find.
-							</p>
-						{/if}
-						<label class="slider">
-							<span class="slider-label">Noise</span>
-							<input type="range" min="0.05" max="0.35" step="0.05" bind:value={sandbox.noise} />
-							<span class="slider-value">{sandbox.noise.toFixed(2)}</span>
-						</label>
 						<label class="checkbox">
-							<input type="checkbox" bind:checked={sandbox.showTest} disabled={sandbox.shuffled} />
+							<input type="checkbox" bind:checked={sandbox.showTest} />
 							Show test points (faint hollow dots)
 						</label>
-					</div>
-				</div>
-
-				<!-- Sandbox, step 11: what happened (summary chart). Draft wording by Claude Code; the
-				     numbers are read from investigation.json so they can't drift from the chart. -->
-				<div class="step" class:active={step === 11}>
-					<div class="card">
-						<h3 class="card-title">What happened?</h3>
-						{#if predictionText}
-							<p>
-								You predicted: <strong>“{predictionText}.”</strong>
-								{#if sandbox.prediction === "help"}
-									Not quite. Training accuracy did keep climbing, but accuracy on new points was best
-									with just a few features and dropped after that.
-								{:else if sandbox.prediction === "plateau"}
-									Partly right. Past a point, extra features change almost nothing on the training
-									points. But accuracy on new points dropped before it leveled off, so the extra
-									features did cost something.
-								{:else}
-									That's right. Training accuracy kept climbing, but accuracy on new points was best
-									with just a few features and dropped after that.
-								{/if}
-							</p>
-						{/if}
-						<p>
-							The chart repeats the experiment on {investigation.seeds} different random datasets.
-							With {bestTest.features} features (degree {bestTest.degree}, which includes the circle
-							feature) the classifier gets about {pctOf(bestTest.test.mean)}% of new points right.
-							From {firstPerfectTrain.features} features on, it gets almost
-							<strong>100%</strong> of its training points right, but only about
-							{pctOf(lastRow.test.mean)}% of new points.
-						</p>
-						<p>
-							The dashed line is the warning sign. With the labels shuffled at random there is no
-							pattern to find, yet with {shuffledHigh.features} or more features the classifier still
-							gets about {pctOf(shuffledHigh.shuffled.mean)}% or more of its training points "right."
-							Once there are about as many features as points, a flat cut can separate almost any
-							coloring of those points. So 100% on the training points no longer means it found the
-							real pattern. It may have just memorized the points.
-						</p>
-						<p>
-							Real data is noisy: some points land on the "wrong" side of the true pattern. A
-							classifier that gets every training point right has bent its boundary around that
-							noise. That's why, in practice, we judge a classifier on points it has never seen, and
-							treat 100% on the training data as a <strong>warning sign</strong> rather than a goal.
-						</p>
 					</div>
 				</div>
 			</Scrolly>
@@ -876,7 +788,7 @@
 		border-left: 1px solid var(--color-border);
 	}
 
-	/* Sandbox (steps 9–11): full-panel view above the challenge views. */
+	/* Sandbox (steps 9–10): full-panel view above the challenge views. */
 	.view-top {
 		left: 0;
 		width: 100%;
@@ -897,69 +809,6 @@
 		font-size: var(--14px, 14px);
 		text-align: center;
 		color: var(--color-fg-light);
-	}
-
-	.prediction-reply {
-		margin: 0.75rem 0 0;
-		font-family: var(--font-sans);
-		font-size: var(--14px, 14px);
-		font-weight: 700;
-	}
-
-	.counter {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.25rem 0.5rem;
-		margin-top: 0.75rem;
-		padding: 0.5rem 0.75rem;
-		font-family: var(--font-sans);
-		font-size: var(--18px, 18px);
-		font-variant-numeric: tabular-nums;
-		background: var(--color-gray-50);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-	}
-
-	.counter.warn {
-		background: rgba(217, 164, 0, 0.18);
-		border-color: #d9a400;
-	}
-
-	.counter-note {
-		width: 100%;
-		font-size: var(--14px, 14px);
-		font-weight: 700;
-		color: #7a5c00;
-	}
-
-	.feature-list {
-		margin-top: 0.75rem;
-		font-family: var(--font-sans);
-		font-size: var(--14px, 14px);
-	}
-
-	.feature-list summary {
-		cursor: pointer;
-		color: var(--color-fg-light);
-	}
-
-	.feature-list p {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.3rem;
-		margin: 0.5rem 0 0;
-		font-family: var(--font-serif);
-	}
-
-	.term {
-		padding: 0.05rem 0.45rem;
-		border: 1px solid var(--color-border);
-		border-radius: 999px;
-	}
-
-	.shuffle-btn {
-		margin: 1rem 0 0.5rem;
 	}
 
 	/* the global reset hides native checkboxes; bring this one back */

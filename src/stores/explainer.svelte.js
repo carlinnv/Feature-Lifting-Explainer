@@ -6,14 +6,13 @@ import { xor } from "$data/xor.js";
 import { FEATURES, featureById, featureRange, scoreThreshold } from "$utils/features.js";
 import {
 	makeNoisyCircles,
-	shuffleLabels,
 	DEFAULT_NOISE,
 	N_TRAIN,
 	N_TEST,
 	TRAIN_SEED,
 	TEST_SEED
 } from "$data/noisyCircles.js";
-import { fit, accuracy, featureCount } from "$utils/polyClassifier.js";
+import { fit, accuracy, termFromKey, compareTerms } from "$utils/polyClassifier.js";
 
 export const COLORS = {
 	blue: "#4477AA",
@@ -98,25 +97,41 @@ export const challengeScore = {
 // Reset when the user scrolls back above 4.2; set automatically if they scroll past it.
 export const liftStep = $state({ lifted: false });
 
-// Sandbox section (steps 9–11): does adding more features keep helping? The classifier is
-// fitted automatically (logistic regression on every polynomial term up to `degree`).
-// `prediction`: the reader's step 9 answer, referred back to in step 11.
-// `shuffled`: training labels randomly reassigned (seeded, so it repeats in the presentation).
+// Sandbox section (steps 9–10): how many features help? The reader taps features into the
+// classifier's feature list; the classifier is then fitted automatically (logistic regression
+// on exactly those features).
+// `selected`: chosen feature keys ("a,b" for x1^a x2^b, or "r2"). Starts with x1² + x2² alone
+// (user decision), so adding features from there shows the drop on new points clearly.
+// `bestTest`: the most test points the reader's classifier has got right so far (shown as a
+// "best so far" marker on the test readout). Updated from Index.svelte; cleared by Reset.
+const START = ["r2"];
 class Sandbox {
-	prediction = $state(null);
-	degree = $state(1);
-	shuffled = $state(false);
-	noise = $state(DEFAULT_NOISE);
+	selected = $state([...START]);
 	showTest = $state(false);
+	bestTest = $state(null);
 
-	realTrain = $derived(makeNoisyCircles({ n: N_TRAIN, noise: this.noise, seed: TRAIN_SEED }));
-	train = $derived(this.shuffled ? shuffleLabels(this.realTrain) : this.realTrain);
-	test = $derived(makeNoisyCircles({ n: N_TEST, noise: this.noise, seed: TEST_SEED }));
-	model = $derived(fit(this.train, this.degree));
+	train = makeNoisyCircles({ n: N_TRAIN, noise: DEFAULT_NOISE, seed: TRAIN_SEED });
+	test = makeNoisyCircles({ n: N_TEST, noise: DEFAULT_NOISE, seed: TEST_SEED });
+	// chosen terms in a fixed order (by degree, then falling power of x1), whatever the drop order
+	terms = $derived(this.selected.map(termFromKey).sort(compareTerms));
+	model = $derived(fit(this.train, this.terms));
 	trainScore = $derived(accuracy(this.model, this.train));
 	testScore = $derived(accuracy(this.model, this.test));
-	features = $derived(featureCount(this.degree));
-	// step 9 always shows the straight-line (degree 1) fit on the real labels
-	baseline = $derived(fit(this.realTrain, 1));
+	// step 9 always shows the straight-line fit
+	baseline = fit(this.train, 1);
+
+	add(key) {
+		if (!this.selected.includes(key)) this.selected.push(key);
+	}
+	remove(key) {
+		this.selected = this.selected.filter((k) => k !== key);
+	}
+	reset() {
+		this.selected = [...START];
+		this.bestTest = null;
+	}
+	recordTest(correct) {
+		if (this.bestTest === null || correct > this.bestTest) this.bestTest = correct;
+	}
 }
 export const sandbox = new Sandbox();

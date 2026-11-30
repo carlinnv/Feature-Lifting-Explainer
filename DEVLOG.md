@@ -973,3 +973,19 @@
 **Testing (run by Claude Code; not yet tested by the user):** Built with `BASE_PATH=/Feature-Lifting-Explainer` and served the output from a `/Feature-Lifting-Explainer/` subfolder with a plain static server, mimicking Pages; headless Chrome ran the full 4.5 challenge flow there with no console errors. A normal `npm run build` still works. The workflow itself has not run on GitHub yet.
 
 **Next Steps (planned):** User switches the Pages source to GitHub Actions and pushes; check the Actions run and the live URL.
+
+## 2026-11-20: GitHub Pages site not live after first deploy
+
+**Task:** "i unpublished the site and all changes are committed. however, when i click github actions, it doesnt show a live site link"
+
+**Changes (completed, by Claude Code):** No code changes. Checked with `gh`: the push-triggered "Deploy to GitHub Pages" run had succeeded (build and deploy jobs green) and Pages was set to the workflow source, but the site returned 404, most likely because the "Unpublish site" action removed that deployment. Re-ran the workflow manually (`gh workflow run deploy.yml`); it succeeded and the site is live at https://carlinnv.github.io/Feature-Lifting-Explainer/.
+
+**Files Modified:** None.
+
+**Issues Encountered:** Site 404 after a successful deploy (see above). The runs also show a non-blocking GitHub warning that the v4 actions target the deprecated Node.js 20 runtime.
+
+**Resolution:** Re-deployed via the workflow. The Node.js 20 warning was left as is (the run still succeeds).
+
+**Testing (run by Claude Code; not yet tested by the user):** Live URL returns 200 with the expected title; headless Chrome ran the full 4.5 challenge flow on the live site with no console errors.
+
+**Next Steps:** None required; future pushes to `main` redeploy automatically.

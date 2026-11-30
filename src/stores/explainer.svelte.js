@@ -4,6 +4,16 @@ import { scoreSplit } from "$utils/linearSplit.js";
 import { scorePlane } from "$utils/lift.js";
 import { xor } from "$data/xor.js";
 import { FEATURES, featureById, featureRange, scoreThreshold } from "$utils/features.js";
+import {
+	makeNoisyCircles,
+	shuffleLabels,
+	DEFAULT_NOISE,
+	N_TRAIN,
+	N_TEST,
+	TRAIN_SEED,
+	TEST_SEED
+} from "$data/noisyCircles.js";
+import { fit, accuracy, featureCount } from "$utils/polyClassifier.js";
 
 export const COLORS = {
 	blue: "#4477AA",
@@ -87,3 +97,26 @@ export const challengeScore = {
 // the lift is triggered by a button so it's clear height is only a way to draw z).
 // Reset when the user scrolls back above 4.2; set automatically if they scroll past it.
 export const liftStep = $state({ lifted: false });
+
+// Sandbox section (steps 9–11): does adding more features keep helping? The classifier is
+// fitted automatically (logistic regression on every polynomial term up to `degree`).
+// `prediction`: the reader's step 9 answer, referred back to in step 11.
+// `shuffled`: training labels randomly reassigned (seeded, so it repeats in the presentation).
+class Sandbox {
+	prediction = $state(null);
+	degree = $state(1);
+	shuffled = $state(false);
+	noise = $state(DEFAULT_NOISE);
+	showTest = $state(false);
+
+	realTrain = $derived(makeNoisyCircles({ n: N_TRAIN, noise: this.noise, seed: TRAIN_SEED }));
+	train = $derived(this.shuffled ? shuffleLabels(this.realTrain) : this.realTrain);
+	test = $derived(makeNoisyCircles({ n: N_TEST, noise: this.noise, seed: TEST_SEED }));
+	model = $derived(fit(this.train, this.degree));
+	trainScore = $derived(accuracy(this.model, this.train));
+	testScore = $derived(accuracy(this.model, this.test));
+	features = $derived(featureCount(this.degree));
+	// step 9 always shows the straight-line (degree 1) fit on the real labels
+	baseline = $derived(fit(this.realTrain, 1));
+}
+export const sandbox = new Sandbox();

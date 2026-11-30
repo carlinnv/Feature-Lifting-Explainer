@@ -989,3 +989,42 @@
 **Testing (run by Claude Code; not yet tested by the user):** Live URL returns 200 with the expected title; headless Chrome ran the full 4.5 challenge flow on the live site with no console errors.
 
 **Next Steps:** None required; future pushes to `main` redeploy automatically.
+
+## 2026-11-29: Sandbox & investigation section (steps 9–11)
+
+**Task:** Implement the pasted "Sandbox & Investigation Specification" (SANDBOX_SPEC.md content, pasted into the chat; the file itself is not in the repo): a final section after the XOR challenge asking whether more features are always better, with a prediction step, a sandbox, and a summary chart.
+
+**Changes (completed, by Claude Code; all wording is draft wording by Claude Code for the user to revise):**
+- `src/data/noisyCircles.js`: `makeNoisyCircles({ n, noise, seed })`, seeded. Shape follows scikit-learn's `make_circles` (red circle radius 1, blue radius 0.5, Gaussian noise `noise` per coordinate, default 0.2), scaled ×2 to fill the existing plot. Training set 30 (15/15), test set 500 (separate seed). `shuffleLabels` is a seeded permutation, so class sizes stay 15/15 and shuffling repeats exactly.
+- `src/utils/polyClassifier.js`: `polyFeatures`/`polyTerms` (every x₁ᵃx₂ᵇ with 1 ≤ a+b ≤ d, HTML labels), `fit` (logistic regression on standardized features, training-set mean/std, L2 penalty, damped Newton's method, deterministic), `accuracy`, and `logitGrid` for drawing.
+- `scripts/investigate.js` → `src/data/investigation.json` (committed): degrees 1–10 × 50 seeds; mean and 25th/75th percentiles of training, test and shuffled-label training accuracy. Uses the same data/model code as the sandbox.
+- Store: a `sandbox` object (prediction, degree, shuffled, noise, showTest, derived data/model/scores).
+- `SandboxScene2D.svelte`: model evaluated on a 160×160 grid each refit → texture for the blue/red shading (same tint as 4.5) and `d3.contours` at logit 0 → gold MeshLine boundary (same gold, 4 px). Edge pieces that d3 adds along the grid border are cut out. Test points as faint hollow rings (instanced).
+- `SummaryChart.svelte` (SVG + d3): three lines with percentile bands, end labels (pushed apart so they don't overlap), dashed marker at 30 features, "guessing" line at 50%, hover tooltip, a "Show the numbers" table, and dots at the sandbox's current degree when noise is at the default.
+- `Readout.svelte`: new optional props `label`, `celebrate` (false = never green; used for the test readout), `unavailable` (shows "—" plus a note). Existing uses unchanged.
+- `Index.svelte`: step 9 (question, three prediction buttons, "Let's find out" reply, degree-1 line), step 10 (degree slider, features/points counter that turns gold with "More features than points." at ≥ 30, collapsed feature list, two readouts, Shuffle/Restore button, noise slider, show-test-points checkbox, and the live "cutting a N-dimensional space with a flat cut" note under the plot), step 11 (compares to the reader's prediction, chart reading, interpretation, "warning sign rather than a goal"). The numbers in step 11's text are read from `investigation.json`, not typed in.
+
+**Design decisions and tradeoffs (by Claude Code; flagged for the user):**
+- **λ = 1e-5 instead of the spec's ~1e-3** (penalty on mean log-loss). Measured averages over 30 seeds: at λ = 1e-3 shuffled-label training accuracy levels off around 91% even at 65 features, so the "random labels still reach 100%" point doesn't show reliably; at 1e-5 it reaches 97–99% from 20 features on. Real-label training/test curves were nearly the same for all λ tried (1e-3 … 1e-6). This choice directly affects what the demo shows.
+- **Sandbox dataset seed = 25, picked on purpose.** From seeds 1–59, the first four where degree 2 reaches 100% training accuracy and shuffled labels reach 100% at degree 4 were 19, 25, 34, 47. Seed 25 was chosen because its test accuracy visibly drops at degree 4 (85% → 79%), matching the presentation run-through; on seed 19 it doesn't drop until later. The chart uses 50 other seeds, so it is not affected by this choice.
+- Blue class is a noisy circle of radius 0.5 (as in `make_circles`) rather than a filled cluster like `circles.js`; with noise 0.2 it still reads as a cluster.
+- Chart line colors (purple / teal / orange, shuffled line dashed) checked with a colorblind/contrast palette validator; none reuse the blue/red class colors.
+- "Show test points" is disabled while labels are shuffled (the test readout is "—" then too).
+
+**Results (computed by `scripts/investigate.js`, 50 seeds, noise 0.2; not copied from the spec's Python check):** test accuracy peaks at degree 2 (5 features, ~84%), drops to ~79% by degree 3–4, then **levels off around 78%** rather than continuing to fall. Training accuracy is ~100% from 14 features. Shuffled-label training accuracy: 65% (5 features) → 89% (14) → 97% (20) → ~99% (35+). Step 11's wording was written to match this (it says test accuracy "dropped before it leveled off", not that it keeps falling).
+
+**Files Modified:** `src/data/noisyCircles.js` (new), `src/utils/polyClassifier.js` (new), `scripts/investigate.js` (new), `src/data/investigation.json` (new, generated), `src/components/three/SandboxScene2D.svelte` (new), `src/components/SummaryChart.svelte` (new), `src/components/Readout.svelte`, `src/stores/explainer.svelte.js`, `src/components/Index.svelte`
+
+**Issues Encountered:**
+- First Svelte build warned that `<figcaption>` must be the first/last child of `<figure>` (the numbers table came after it).
+- First browser run: the native checkbox was invisible (the global CSS reset hides it); on the phone, x-axis labels 2/5/9 overlapped and the "= number of training points" label ran into the "Training" end label.
+- A stale `vite preview` server kept serving an older build (404s on new asset hashes); restarted it.
+
+**Resolution:** Moved the numbers table outside the `<figure>`; restored the checkbox's native look; tick labels that would sit within 22 px of the previous one are hidden; moved the marker label to the empty lower part of the plot.
+
+**Testing (run by Claude Code; not yet tested by the user):**
+- Node: feature counts match (d+1)(d+2)/2 − 1 for d = 1..10; two fits give identical weights; one degree-10 fit ≈ 1 ms and one 160×160 grid ≈ 2 ms (well under 100 ms); grid values match `logit` at a sample point. Sandbox dataset: degree 1 → 63% train / 49% test; degree 2 → 100% / 85%.
+- `npm run build` succeeds; no new warnings (the `+page.svelte` and chunk-size warnings were already there).
+- Headless Chrome at 1400×900 and 390×844: prediction button records a choice and shows the reply; degree 1/2/4/9 update counter, boundary, both readouts and the plot note (counter turns gold at 54 features); test readout never turns green; shuffle at degree 4 → training 100%, test "—", button reads "Restore real labels"; restore and re-shuffle give identical results; feature list shows 14 terms at degree 4; test points toggle; noise 0.35/0.05 changes test accuracy (64%/97%) and removes the chart dots, which return at 0.2; step 11 chart has 3 lines and 3 dots; scrolling back to step 8 shows the XOR challenge. No console errors except a `favicon.ico` 404 from the local preview server.
+
+**Next Steps (planned, not done):** User review and revision of all draft wording (steps 9–11, plot note, readout labels); decide whether to keep λ = 1e-5 and seed 25; optionally mention in step 11 that test accuracy levels off rather than collapsing; prepare the Q&A topics in the spec's section 8.

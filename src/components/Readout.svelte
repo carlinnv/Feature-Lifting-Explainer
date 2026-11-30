@@ -1,16 +1,32 @@
 <script>
-	// Accuracy readout shared by the "Try it yourself" steps (4.1 line, 4.3 plane).
-	let { correct, total } = $props();
+	// Accuracy readout shared by the "Try it yourself" steps (4.1 line, 4.3 plane) and the
+	// sandbox (step 10). Optional props, used by the sandbox:
+	//   label       heading text (default "Accuracy")
+	//   celebrate   turn green at 100% (default true; the sandbox's test readout passes false so
+	//               it never looks like a success badge)
+	//   unavailable a note to show instead of a score ("—"), e.g. for shuffled labels
+	let {
+		correct,
+		total,
+		label = "Accuracy",
+		celebrate = true,
+		unavailable = null
+	} = $props();
 
 	const pct = $derived(Math.round((correct / total) * 100));
+	const perfect = $derived(celebrate && !unavailable && correct === total);
 </script>
 
-<div class="readout" class:perfect={correct === total} aria-live="polite">
-	<span class="readout-label">Accuracy</span>
-	<span class="readout-value">{pct}%</span>
-	<div class="bar"><div class="bar-fill" style:width="{pct}%"></div></div>
+<div class="readout" class:perfect aria-live="polite">
+	<span class="readout-label">{label}</span>
+	<span class="readout-value">{unavailable ? "—" : `${pct}%`}</span>
+	<div class="bar">
+		<div class="bar-fill" style:width="{unavailable ? 0 : pct}%"></div>
+	</div>
 	<span class="readout-note">
-		{#if correct === total}
+		{#if unavailable}
+			{unavailable}
+		{:else if perfect}
 			All {total} points are on the correct side.
 		{:else}
 			{correct} of {total} points on the correct side

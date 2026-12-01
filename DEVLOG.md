@@ -1283,3 +1283,44 @@
 - Screenshots checked: step 8 (reference circle and center dot visible), 10, 12 (stage D), 13, 14 at both sizes.
 
 **Next Steps:** The user reviews `/revision`, especially Claude Code's stage D text, the "restore last stage" choice, and the phone step 8 layout. Not committed or deployed.
+
+## 2026-12-01: /revision: "What we've learned so far" step removed
+
+**Task:** "what is the purpose of adding the first "what we've learned so far" section?", then "i don't want to add too many sections, so removing the first summary is okay for now"
+
+**Changes (completed, by Claude Code):** Claude Code explained the step's purpose: it answered the feedback's "tie everything together before that", while step 14 answered "ended abruptly without a takeaway". Then removed the step 10 summary card from `RevisionIndex.svelte` (user decision: avoid too many sections). The steps after it are renumbered: 10 "How many features should we add?", 11 guided path, 12 "Try it yourself", 13 "The takeaway". Updated `inChallenge` (step 9 only), `inSandbox` (10–12), `inTakeaway` (13), the guided path's entry rule (step 11; restores the last stage when coming back from 12 or later), the per-step sandbox visuals, and comments. The original `/` is unchanged.
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:**
+- The tradeoff: the main explainer (steps 0–9) no longer gets a summary before the more-features section, so the feedback's "tie everything together before that" is now addressed only by the final takeaway (step 13).
+- The `.takeaways` styles are still used by step 13's list, so they stay.
+- In Claude Code's test script, renumbering accidentally changed a chip label and the original page's step count; both were fixed in the script, not the site.
+
+**Resolution:** Accepted by user decision ("for now").
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds; no new warnings. At 1400×900 and 390×844, 36 checks pass at each size, with no console errors:
+- `/revision` has 14 steps, all of which activate when scrolled to. Step 10 ("How many features") follows the XOR challenge directly, and no "What we've learned" text remains.
+- Step 8 tilt checks, XOR gate texts and reveal reset: as before.
+- Guided path (step 11): A–D readouts 90/88, 100/85, 100/83, 100/46. "Start over" works; 12 → 11 restores D; 10 → 11 starts at A.
+- Step 12 starts at 90/88 and keeps the reader's picks after visiting step 11.
+- Step 13's chart and sandbox marker render.
+- `/` still has 11 steps.
+
+**Next Steps:** User review of `/revision`. Open from the previous entry: Claude Code's stage D text, the "restore last stage" choice, and the long step 8 card on phone.
+
+## 2026-12-01: Clarification of the "tie everything together" feedback
+
+**Task:** "where did the feedback ask to tie everything together?", then "the reviewer meant the second. the takeaway at the end should be enough"
+
+**Changes:** None to the site. Claude Code pointed to the quote in FEEDBACK_FIXES_SPEC.md ("…It would have been better to tie everything together before that with some takeaways.") and noted two readings of "before that": (1) before the more-features section, which the spec's Part 4 assumed, or (2) instead of ending on the more-features section. The user confirmed reading (2).
+
+**Files Modified:** `DEVLOG.md`
+
+**Issues Encountered:** The previous entry recorded removing the step 10 summary as a tradeoff against this feedback, based on reading (1).
+
+**Resolution:** With reading (2) confirmed by the user, the final takeaway (step 13) addresses the feedback on its own, and removing the step 10 summary costs nothing against it.
+
+**Testing:** None (no code changes).
+
+**Next Steps:** Unchanged: user review of `/revision`. Open: Claude Code's stage D text, the "restore last stage" choice, and the long step 8 card on phone.

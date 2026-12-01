@@ -108,13 +108,13 @@
 	const tiltCircle = $derived(planeBowlCircle(plane.t, plane.tilt));
 
 	// Section 4.5: the XOR challenge (step 9) replaces the visual with its own 3D (left) and 2D
-	// (right) views; step 10 ("What we've learned so far") keeps them as the reader left them.
-	// The main scene stays mounted underneath (hidden) so scrolling back is seamless.
-	// The sandbox (steps 11–13) does the same with its own view on top; step 14 shows the chart.
-	const inChallenge = $derived(step === 9 || step === 10);
+	// (right) views. The main scene stays mounted underneath (hidden) so scrolling back is seamless.
+	// The sandbox (steps 10–12) does the same with its own view on top; step 13 shows the chart.
+	// (The spec's "What we've learned so far" step was removed by user decision: too many sections.)
+	const inChallenge = $derived(step === 9);
 	const covered = $derived(step >= 9);
-	const inSandbox = $derived(step >= 11 && step <= 13);
-	const inTakeaway = $derived(step === 14);
+	const inSandbox = $derived(step >= 10 && step <= 12);
+	const inTakeaway = $derived(step === 13);
 
 	const challengeCorrect = $derived(challengeScore.current.correct);
 	const challengeFeature = $derived(featureById(challenge.featureId));
@@ -137,8 +137,8 @@
 		submitMessage = "";
 	});
 
-	// Step 12: guided path. Fixed stages, each one change; separate from the reader's own picks
-	// in step 13 (user decision), so sandbox.selected is never touched here. Stage C includes
+	// Step 11: guided path. Fixed stages, each one change; separate from the reader's own picks
+	// in step 12 (user decision), so sandbox.selected is never touched here. Stage C includes
 	// x1, x2 (user decision, "for now"). Stage D shuffles the training labels (user decision).
 	// Numbers checked in Node (see DEVLOG): A 90/88, B 100/85, C 100/83, D 100/46.
 	const ALL_KEYS = ["r2", ...polyTerms(4).map((t) => t.key)];
@@ -164,10 +164,10 @@
 		freePlayEl?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
 	};
 	let freePlayEl = $state();
-	// last settled step, so step 12 knows which way the reader came from
+	// last settled step, so step 11 knows which way the reader came from
 	let prevStep = 0;
 
-	// Sandbox (steps 11–13). Draft wording by Claude Code; the user will revise.
+	// Sandbox (steps 10–12). Draft wording by Claude Code; the user will revise.
 	const nFeatures = $derived(sandbox.terms.length);
 	// the straight-line fit is exactly the starting x1, x2 pair
 	// Keep the sandbox's best test score so far (for the "Best so far" marker).
@@ -197,8 +197,8 @@
 			// Tilt only exists in step 8; leaving it (either way) levels the plane again, so steps
 			// 6–7 and the 4.3 readout always show the untilted plane.
 			if (s !== 8 && plane.tilt !== 0) gsap.to(plane, { tilt: 0, duration: 0.4, ease: "power2.out" });
-			// Step 12 starts at stage A, except coming back up from free play (last stage).
-			if (s === 12 && prevStep !== 12) stage = prevStep >= 13 ? LAST_STAGE : 0;
+			// Step 11 starts at stage A, except coming back up from free play (last stage).
+			if (s === 11 && prevStep !== 11) stage = prevStep >= 12 ? LAST_STAGE : 0;
 			prevStep = s;
 			// 4.2's lift: reset above it (button offered again); if the reader scrolled on to
 			// step 3 without clicking, lift anyway since the bowl step needs the 3D view.
@@ -257,13 +257,13 @@
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
 				</div>
 			{/if}
-			<!-- Sandbox (steps 11–13): its own 2D view on top of everything else. -->
+			<!-- Sandbox (steps 10–12): its own 2D view on top of everything else. -->
 			{#if inSandbox}
 				<div class="view view-top" transition:fade={{ duration: 400 }}>
 					<Canvas toneMapping={NoToneMapping}>
-						{#if step === 11}
+						{#if step === 10}
 							<SandboxScene2D model={sandbox.baseline} points={sandbox.train} />
-						{:else if step === 12}
+						{:else if step === 11}
 							<SandboxScene2D model={guided.model} points={guided.points} />
 						{:else}
 							<SandboxScene2D
@@ -275,7 +275,7 @@
 						{/if}
 					</Canvas>
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
-					{#if step === 13}
+					{#if step === 12}
 						<!-- ties back to the main linear-vs-curved idea (draft wording by Claude Code) -->
 						<p class="plot-note">
 							{#if nFeatures === 0}
@@ -293,7 +293,7 @@
 					{/if}
 				</div>
 			{/if}
-			<!-- Step 14: the takeaway chart (50 random datasets), in place of the sandbox plot. -->
+			<!-- Step 13: the takeaway chart (50 random datasets), in place of the sandbox plot. -->
 			{#if inTakeaway}
 				<div class="view view-top view-chart" transition:fade={{ duration: 400 }}>
 					<!-- the chart counts single terms only: up to 4th powers = 14 (x1² + x2² not counted) -->
@@ -731,44 +731,10 @@
 					</div>
 				</div>
 
-				<!-- Step 10 (/revision, Part 4): summary before the more-features section. Draft wording
-				     from FEEDBACK_FIXES_SPEC.md. Visual: the XOR view as the reader left it. -->
-				<div class="step" class:active={step === 10}>
-					<div class="card">
-						<h3 class="card-title">What we've learned so far</h3>
-						<ol class="takeaways">
-							<li>
-								<strong>A linear classifier can only make a flat cut</strong>: a line in 2D, a plane
-								in 3D. It can't bend.
-							</li>
-							<li>
-								<strong>We get to choose the features it sees.</strong> A new feature, like
-								<i>z</i> = <i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup>, is
-								just a number computed from the ones we already have.
-							</li>
-							<li>
-								<strong>The curve comes from the feature, not the classifier.</strong> The cut stays
-								flat in the lifted view. It only looks curved (a circle, or the cross from
-								<i>x</i><sub>1</sub> · <i>x</i><sub>2</sub>) when we look back at the original 2D
-								data.
-							</li>
-							<li>
-								<strong>Different data needs different features.</strong> The circle feature solved
-								the ring but not the corners. <i>x</i><sub>1</sub> · <i>x</i><sub>2</sub> solved the
-								corners.
-							</li>
-						</ol>
-						<p>
-							So adding a good feature can turn an impossible problem into a perfect score. Next:
-							what if we keep adding features?
-						</p>
-					</div>
-				</div>
-
-				<!-- Sandbox, step 11: adding many features, and why "more is better" seems reasonable.
-				     Leads into step 10, which tests that assumption. (User decision: no prediction
+				<!-- Sandbox, step 10: adding many features, and why "more is better" seems reasonable.
+				     Leads into steps 11–12, which test that assumption. (User decision: no prediction
 				     buttons.) Draft wording by Claude Code. -->
-				<div class="step" class:active={step === 11}>
+				<div class="step" class:active={step === 10}>
 					<div class="card">
 						<h3 class="card-title">How many features should we add?</h3>
 						<p>
@@ -797,10 +763,10 @@
 					</div>
 				</div>
 
-				<!-- Step 12 (/revision, Part 5): guided path, one change per click, no choices. Stage
+				<!-- Step 11 (/revision, Part 5): guided path, one change per click, no choices. Stage
 				     texts: draft wording from FEEDBACK_FIXES_SPEC.md; stage D text and the label
 				     explanation by Claude Code. -->
-				<div class="step" class:active={step === 12}>
+				<div class="step" class:active={step === 11}>
 					<div class="card">
 						<h3 class="card-title">Adding features one step at a time</h3>
 						{#key stage}
@@ -871,9 +837,9 @@
 					</div>
 				</div>
 
-				<!-- Sandbox, step 13: Try it yourself. Tap features to give them to the classifier and watch the
+				<!-- Sandbox, step 12: Try it yourself. Tap features to give them to the classifier and watch the
 				     boundary and both accuracies. Draft wording by Claude Code. -->
-				<div class="step" class:active={step === 13} bind:this={freePlayEl}>
+				<div class="step" class:active={step === 12} bind:this={freePlayEl}>
 					<div class="card">
 						<h3 class="card-title">Try it yourself</h3>
 						<!-- Goal: option (a) chosen by the user after the 88% check (no feature set reaches
@@ -909,9 +875,9 @@
 					</div>
 				</div>
 
-				<!-- Step 14 (/revision, Part 5): the takeaway. Draft wording from FEEDBACK_FIXES_SPEC.md.
+				<!-- Step 13 (/revision, Part 5): the takeaway. Draft wording from FEEDBACK_FIXES_SPEC.md.
 				     Visual: SummaryChart (50 random datasets). -->
-				<div class="step" class:active={step === 14}>
+				<div class="step" class:active={step === 13}>
 					<div class="card">
 						<h3 class="card-title">The takeaway</h3>
 						<p>
@@ -1107,7 +1073,7 @@
 		border-left: 1px solid var(--color-border);
 	}
 
-	/* Sandbox (steps 11–13) and chart (14): full-panel view above the challenge views. */
+	/* Sandbox (steps 10–12) and chart (13): full-panel view above the challenge views. */
 	.view-top {
 		left: 0;
 		width: 100%;
@@ -1372,7 +1338,7 @@
 		margin-bottom: 0.5rem;
 	}
 
-	/* Step 12: text-style buttons ("Start over", "Now it's your turn…") */
+	/* Step 11: text-style buttons ("Start over", "Now it's your turn…") */
 	.link-btn {
 		padding: 0;
 		font-family: var(--font-sans);
@@ -1400,7 +1366,7 @@
 		color: var(--color-fg-light);
 	}
 
-	/* Step 14: the chart sits above the sandbox view */
+	/* Step 13: the chart sits above the sandbox view */
 	.view-chart {
 		z-index: calc(var(--z-base) + 2);
 	}

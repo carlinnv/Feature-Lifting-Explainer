@@ -1,7 +1,7 @@
 # Feature-Lifting-Explainer
 An interactive, visual explainer that teaches feature lifting on a high school/undergraduate level. Uses The Pudding's [Svelte Starter template](https://github.com/the-pudding/svelte-starter) for visualizations.
 
-**Live Site:** [LINK GOES HERE](LINK GOES HERE)
+**Live Site:** [Feature Lifting Explainer](https://carlinnv.github.io/Feature-Lifting-Explainer/)
 
 
 ## Development

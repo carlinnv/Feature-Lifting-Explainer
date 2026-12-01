@@ -30,6 +30,7 @@
 	import { scorePlane } from "$utils/lift.js";
 	import { gsap } from "gsap";
 	import { untrack } from "svelte";
+	import { resolve } from "$app/paths";
 
 	// Title arrow: glide down to the first section (jump instead if the reader prefers
 	// reduced motion).
@@ -160,6 +161,9 @@
 
 <!-- Full-screen title, separate from the first section; the arrow glides down to it. -->
 <header class="intro">
+	<!-- Switch between the original (P4) and revised versions. Full reload, so the two versions
+	     never share scroll state (they use the same stores). -->
+	<a class="version-link" href={resolve("/revision/")} data-sveltekit-reload>View revised version</a>
 	<div class="intro-inner">
 		<h1>Feature Lifting</h1>
 		<p class="dek">
@@ -656,6 +660,21 @@
 		padding: 0 1.5rem;
 		text-align: center;
 		border-bottom: 1px solid var(--color-border);
+	}
+
+	/* "View original/revised version" link, top right of the title screen */
+	.version-link {
+		position: absolute;
+		top: 1rem;
+		right: 1.5rem;
+		font-family: var(--font-sans);
+		font-size: var(--14px, 14px);
+		color: var(--color-fg-light);
+	}
+
+	.version-link:hover,
+	.version-link:focus-visible {
+		color: var(--color-fg);
 	}
 
 	.intro-inner {

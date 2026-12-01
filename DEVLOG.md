@@ -1211,3 +1211,75 @@
 **Testing (run by Claude Code; not yet tested by the user):** `npm run build` succeeds, no new warnings. Headless Chrome at 1400×900 and 390×844: step 10 starts with only x₁² + x₂², 90% / 88%, "Best so far: 88%"; + squares row → 100% / 85%, "Best so far: 88%, 3 points higher than now"; + cubes and fourth-power rows → 100% / 82%, "…6 points higher than now", gold tick at 88% on the bar; the training readout has no best marker; Reset → x₁² + x₂², 88%, best 88%. Screenshots checked at both sizes. No console errors.
 
 **Next Steps (planned, not done):** User review of the new step 10 wording. Open from earlier: no explicit "100% on training data is a warning sign" sentence on the site (the readouts now show it: 100% training next to a falling test score).
+
+## 2026-12-01: Review of FEEDBACK_FIXES_SPEC.md; decisions; 88% check for the step 13 goal
+
+**Task:** "read through this file. do not implement anything yet. is there anything that should be clarified prior to implementation", then the user's answers: "copy the file to RevisionIndex.svelte. only add the "View original/revised version" option at the very start of the module. keep the reader's picks in step 13. run the 88% check first. include x1 and x2 for now. keep the full chart. mark where the sandbox stops. use the suggested wording for tilting. use the suggested wording for the hidden score/submit issue."
+
+**Changes:** None to the site. Claude Code listed open questions about the spec, and the user decided:
+- `/revision` is built from a copy of `Index.svelte` (`RevisionIndex.svelte`); `/` stays as it is. The only link between the two versions is a "View original/revised version" option at the very start.
+- Step 13 keeps the reader's own feature picks (separate from the guided path's stages).
+- Stage C includes x₁ and x₂ ("for now").
+- Step 14 keeps the full chart (degrees 1–10) and marks where the sandbox's range ends.
+- Tilt text: "For this dataset, tilting can't beat a level plane, because the blue points are centered on the origin." (replaces "tilting never helps", which isn't strictly true: at a bad height, tilting can raise the score).
+- XOR gate text: "…Your score stays hidden until you press Submit." (a wrong Submit already shows the score).
+
+**Planned (not done):** Parts 1–5 of the spec on `/revision`.
+
+**88% check (Node script by Claude Code, same data and model code as the sandbox: 30 training points, seed 25; 500 test points, seed 4375; λ = 1e-5):**
+- Every one of the 32,767 non-empty subsets of the 15 sandbox features was fitted. Only 2 beat stage A's 88.0% on test points: x₁² + x₂², x₁x₂² (88.2%) and x₁² + x₂², x₂, x₁x₂² (88.4%). Both display as "88%" in the readout (whole percent), so the goal "better than 88%" can't be seen to succeed.
+- Presets (train / test): A x₁² + x₂² 90.0 / 88.0; B + x₁², x₂², x₁x₂: 100 / 84.6; C (spec, no x₁, x₂; 13 features) 100 / 81.8; C with x₁, x₂ (all 15 features) 100 / 82.6; x₁² + x₂² with x₁, x₂: 100 / 84.8.
+- Optional stage D: shuffled training labels with all 15 features reach 100% training accuracy (also 100% with the 14 single terms), so stage D checks out.
+
+**Files Modified:** `DEVLOG.md`
+
+**Issues Encountered:** The spec's step 13 goal ("better than 88% on new points") is effectively impossible on this dataset.
+
+**Resolution:** Pending the user's choice of goal wording.
+
+**Testing:** Node script only (numbers above). No site changes.
+
+**Next Steps:** User to choose the step 13 goal and whether to include stage D; still open from the review: whether step 13's "best so far" starts fresh, whether the chart's shuffled line stays, and when to pause for reflections.
+
+## 2026-12-01: /revision built (FEEDBACK_FIXES_SPEC.md Parts 1–5)
+
+**Task:** "explain what "randomly shuffled labels" means before moving on with (1). 1. a 2. yes, change the text. 3. yes. 4. do not do reflections for the revision portion. keep the shuffled-labels line and start the "best so far" marker fresh"
+
+**Decisions (user):** step 13 goal option (a); stage C button reworded; stage D included; the chart's shuffled-labels line kept; step 13's "best so far" starts fresh (not carried over from the guided path); no reflection prompts for the revision work.
+
+**Changes (completed, by Claude Code; text is the spec's draft wording unless noted):**
+- **Route:** `src/routes/revision/+page.svelte` renders `RevisionIndex.svelte`, a copy of `Index.svelte`. `/` is unchanged except for a "View revised version" link at the top right of the title screen (`/revision` has "View original version"). The links do a full page reload (`data-sveltekit-reload`), because both versions share the same stores.
+- **Part 1 (gates):** gate note above XOR Submit ("…Your score stays hidden until you press Submit.", wording by user decision); wrong-Submit message ends "Get all 100 right to unlock the 3D view."; step 5 says "…to see the 2D view of this split."
+- **Part 2:** step 4 "For now, we'll only slide the plane up and down…"; XOR "As before, we only move the cut up and down."
+- **Part 3 (step 8, "What if the plane tilts?"):** split view kept through step 8; height + tilt sliders (±`TILT_MAX`, "← Tilt left / Tilt right →" under the slider); readout from `tiltedPlaneScore`; "Show the math" dropdown (the `.dropdown` styles restored in the copy only) with a live line "Right now: center x₁ = …, radius …" (added by Claude Code so the numbers can be checked against `planeBowlCircle`). `CollapseScene` gained an optional `reference` prop (default off, so `/` is unchanged): a faint dashed circle for the untilted plane at the same height and a dark dot at the current circle's center. Leaving step 8 in either direction animates the tilt back to 0.
+- **Part 4 (step 10, "What we've learned so far"):** numbered list + closing line; the visual keeps the XOR view as left (solved: 3D + 2D; unsolved: 2D).
+- **Part 5:** step 11's last paragraph reworded. New step 12 (guided path) with its own stage state, separate from `sandbox.selected` (so the reader's step 13 picks are kept): A x₁² + x₂² → B + x₁², x₂², x₁x₂ → C all 15 features ("Add every remaining feature (x₁, x₂, cubes, 4th powers)") → D "Shuffle the labels". Stage D text by Claude Code, adding a plain explanation of shuffling and "On new points it does worse than guessing." After D: "Now it's your turn to explore. ↓" (scrolls to step 13) and "Start over". The guided "best so far" is the best among the stages seen. Step 13 gets the goal (option a). New step 14 ("The takeaway") shows `SummaryChart` with a new optional `sandboxFeatures` prop: a gold line at 14 features labeled "← the sandbox went up to here", with lighter shading beyond it.
+- **Step-number rules (revision copy):** split 5–8; collapse off below 5 and on from 6; `challenge.revealed` reset below 9; XOR view on steps 9–10; sandbox view on 11–13; chart on 14; tilt reset when not on step 8; step 12 starts at stage A, except coming back up from step 13 or later, which restores the last stage.
+
+**Files Modified:** `src/components/RevisionIndex.svelte` (new), `src/routes/revision/+page.svelte` (new), `src/components/Index.svelte` (link only), `src/components/three/CollapseScene.svelte` (optional `reference` prop), `src/components/SummaryChart.svelte` (optional `sandboxFeatures` prop), `DEVLOG.md`
+
+**Issues Encountered:**
+- The spec says scrolling from step 13 back to 12 "restores stage C". With stage D added, C is no longer the last stage.
+- First screenshots: the chart's "sandbox" label overlapped the training line, and the shading beyond the sandbox covered the "guessing" label on phone. The center dot was hard to see.
+- In stage D the test readout says "Best so far: 88%, 42 points higher than now", because it compares against stage A.
+- On phone, step 8's card is long, so the sliders scroll out of view while reading the explanation below them.
+
+**Resolution:**
+- Coming back from step 13 restores the last stage (D) (Claude Code's choice, not confirmed by the user).
+- Label moved to the empty area at 70%; shading drawn under everything at low opacity; dot enlarged and darkened.
+- Stage D's "42 points higher than now" note is left as is.
+- The long step 8 card on phone is not changed.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds; no new warnings (the chunk-size warning was already there). Both `/` and `/revision/` are prerendered. At 1400×900 and 390×844, with no console errors at either size, these checks pass:
+- `/revision` has 15 steps, and each one activates when scrolled to.
+- Step 5's collapse button and split work.
+- Step 8: starts at t = 2.90 (the step 7 snap), tilt 0, 100%. Tilt 1.0 → 81%, and the math line shows center 0.50, radius 1.77, which matches `planeBowlCircle` (√(2.9 + 0.25)). The dropdown opens and closes. Scrolling to step 7, or on to step 9, resets the tilt to 0. Step 6 shows 100% at t = 2.90 afterwards.
+- XOR gate texts are present, and a wrong Submit shows "…Get all 100 right to unlock the 3D view."
+- Solving the XOR challenge (x₁·x₂, cut 0) reveals the 3D view, and step 10 keeps it. Scrolling up to step 8 hides it again.
+- Step 12: no feature picker; readouts A 90/88, B 100/85, C 100/83, D 100/46, matching the text. "Start over" returns to A. 13 → 12 restores D; 11 → 12 starts at A.
+- Step 13 starts at 90/88. Adding x₁² → 100/85 with "Best so far: 88%, 3 points higher than now". The reader's picks are kept after visiting step 12.
+- Step 14: the chart and the sandbox marker render.
+- `/`: 11 steps, link to `/revision/`, step 5 text unchanged, no gate note.
+- Screenshots checked: step 8 (reference circle and center dot visible), 10, 12 (stage D), 13, 14 at both sizes.
+
+**Next Steps:** The user reviews `/revision`, especially Claude Code's stage D text, the "restore last stage" choice, and the phone step 8 layout. Not committed or deployed.

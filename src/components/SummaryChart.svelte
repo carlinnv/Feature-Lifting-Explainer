@@ -8,7 +8,9 @@
 	import data from "$data/investigation.json";
 
 	// highlightDegree: the sandbox's current degree, marked with dots (null = no marker)
-	let { highlightDegree = null } = $props();
+	// sandboxFeatures: where the sandbox's own range ends (/revision's takeaway); everything to
+	// the right of it is shaded as "beyond the sandbox" (null = no marker)
+	let { highlightDegree = null, sandboxFeatures = null } = $props();
 
 	const SERIES = [
 		{
@@ -117,6 +119,16 @@
 					shuffled labels.
 				</title>
 				<g transform="translate({margin.left},{margin.top})">
+					<!-- /revision: feature counts beyond the sandbox's range, lightly shaded (under everything) -->
+					{#if sandboxFeatures !== null}
+						<rect
+							class="beyond"
+							x={x(sandboxFeatures)}
+							y="0"
+							width={Math.max(0, iw - x(sandboxFeatures))}
+							height={ih}
+						/>
+					{/if}
 					<!-- grid + y axis -->
 					{#each yTicks as t (t)}
 						<line class="grid" x1="0" x2={iw} y1={y(t)} y2={y(t)} />
@@ -139,6 +151,14 @@
 					<text class="axis-title" x={iw / 2} y={ih + 40} text-anchor="middle"
 						>Number of features</text
 					>
+
+					<!-- /revision: the sandbox's range ends here -->
+					{#if sandboxFeatures !== null}
+						<line class="sandbox-end" x1={x(sandboxFeatures)} x2={x(sandboxFeatures)} y1="0" y2={ih} />
+						<!-- in the empty area under the training lines, above the test line's band -->
+						<text class="marker-label" x={x(sandboxFeatures) + 6} y={y(0.7)}>← the sandbox</text>
+						<text class="marker-label" x={x(sandboxFeatures) + 6} y={y(0.7) + 15}>went up to here</text>
+					{/if}
 
 					<!-- marker at features = training points -->
 					<line class="marker" x1={x(N)} x2={x(N)} y1="0" y2={ih} />
@@ -335,6 +355,16 @@
 	.marker-label {
 		font-size: 12px;
 		fill: #444;
+	}
+
+	.beyond {
+		fill: #000;
+		opacity: 0.035;
+	}
+
+	.sandbox-end {
+		stroke: #b88a00;
+		stroke-width: 1.5;
 	}
 
 	.current {

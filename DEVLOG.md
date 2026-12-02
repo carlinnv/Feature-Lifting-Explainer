@@ -1712,3 +1712,68 @@ All 20 stops: 1: 57/46, 2: 53/53, 3: 73/73, 5: 90/82, 7: 90/82, 10: 93/83, 15: 9
 **Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). 92 checks pass at 1400×900 and 390×844, with no console errors. A wrong Submit shows exactly "Not quite: 50% of the points are on the correct side. Try moving the cut or picking a different feature. Get every point right to unlock the 3D view.", with no "N of M" count.
 
 **Next Steps:** Still open: §7 3D stretch goal; step 6 equation notation.
+
+## 2026-12-02: Ramps connected to the bowl (z = x₁² + x₂²)
+
+**Task:** "connect the ramps to the z feature we first made (the bowl). it might be a little more helpful if the user can relate this to something they have seen before"
+
+**Changes (completed, by Claude Code; all wording is Claude Code's draft):**
+- **Step 9:** new paragraph after the ramp definition: "This works just like our first feature, z = x₁² + x₂². That feature gave every point a number, and when we drew that number as height, the points formed a bowl. A ramp also gives every point a number. Drawn as height, it makes a flat floor on the white side and a straight slope on the shaded side, like a ramp."
+- **Step 10, stage C (10 ramps):** added "Add up the ramps, each times its weight, and draw the total as height: it's low in the middle and rises toward the edges, a rough bowl built from flat pieces."
+- **Step 12:** the last paragraph ("The boundary is still a flat cut in the lifted space…") was replaced with: "This is our bowl again. With z = x₁² + x₂², we chose the bowl ourselves and cut it with a flat plane. With ramps, the computer adds them up, each times its weight, and builds its own surface out of flat pieces. For the circles, it's a rough bowl, low in the middle and high at the edges, and the boundary is where a flat cut meets it, just like the plane through our bowl. At 30 ramps, that surface is crumpled, which is why the boundary goes wild."
+- Text only; no visual change. The spec's §7 stretch goal ("Show in 3D") would show this surface directly.
+
+**Check before writing (Node, ramp seed 671, sandbox training data):** average score around circles of radius 0 / 1 / 2 / 3:
+- k = 10: −1.66 / −0.95 / +0.66 / +2.29
+- k = 300: −1.19 / −1.06 / +0.47 / +0.79
+- k = 1,000: −1.17 / −0.99 / +0.53 / +1.19
+
+So the surface is low in the middle and rises outward. At k = 30 the averages jump around (−6.27 / +3.21 / −2.57 / −0.28), and the spread around the ring at radius 2 is 64.6, compared with 2.0 at k = 10. That supports "crumpled".
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:** None.
+
+**Resolution:** —
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 95 checks pass at each size (including new checks for the three passages), with no console errors. Step 9 phone screenshot checked.
+
+**Next Steps:** User review of the wording. Option: the §7 3D view, to show the ramp surface next to the bowl. Still open: step 6 equation notation.
+
+## 2026-12-02: Step 9 3D ramp view; step 11 controls rearranged
+
+**Task:** "draw the 3D only for the "What if the features were random?" step for now. i just want to show what one ramp would look like", then (sent while Claude Code was working) "add the "reroll ramps" button centered under the ramps slider, in a different color to separate it from the other buttons. move the boundary/sweep buttons below the graph. hide the "noisy XOR" button for now." and "only show the "Show hinge lines" and "Show test points" checkboxes if the view is set to "Boundary"."
+
+**Changes (completed, by Claude Code):**
+- **Step 9 3D view:** the visual is now split. The 2D view (as before) is on the left; on the right is a new `RampScene3D.svelte` showing the same ramp drawn as height. It has:
+  - the training points lifted to their ramp value, on gray stems;
+  - the plot square cut along the hinge line into a flat floor (ramp = 0) and a flat slope, drawn exactly (faint fills, thin outlines), with a dark crease along the hinge;
+  - a "ramp value" axis label, and rotation by dragging (same controls as the XOR 3D view).
+
+  The slope's highest corner is always drawn at the same height, whatever the ramp's steepness. "Roll a new ramp" animates the points to their new heights. Label: "3D: x₁, x₂, ramp value". In the text, "Drawn as height" became "Drawn as height (the 3D view)", and "Drag the 3D view to rotate it." was added (Claude Code's wording).
+  - First attempt: `FeatureSurface` with a 96 × 96 mesh, so the fold would stay sharp. The dense wireframe rendered as a solid gray sheet that hid the points and the fold. Replaced with the exact floor/slope pieces; the `FeatureSurface` change was reverted, so that file is unchanged.
+- **Step 11:**
+  - "Reroll ramps" is now centered directly under the slider (below the "30 = number of training points" tick), as a filled purple button (#7b3fa0, the same accent as the gallery highlight), so it stands apart from the black/white toggle buttons.
+  - The Boundary | Sweep switch moved out of the card. It now sits at the bottom of the visual panel, under the 2D plot, and stays in the same place in the Sweep view, so the reader can switch back. The chart gets extra bottom padding so the switch sits under it.
+  - The dataset toggle is hidden (`SHOW_DATASET_TOGGLE = false`). With Noisy XOR hidden, a lone "Noisy circles" button would do nothing, so both are hidden (Claude Code's call). The XOR data, its sweep and `setDataset()` stay in the code. The intro no longer says "or switch to the XOR data".
+  - "Show hinge lines" and "Show test points" now appear only in the Boundary view.
+
+**Files Modified:** `src/components/three/RampScene3D.svelte` (new), `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:**
+- The dense-mesh surface (above).
+- One desktop test run stalled at step 6, where a browser command never returned. The headless browser was restarted, and two further desktop runs passed in full, so it was treated as a test-harness hang, not a site bug.
+- The XOR-specific test checks were removed while the toggle is hidden.
+
+**Resolution:** As described.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 102 checks pass at each size, with no console errors:
+- Step 9: 2D and 3D canvases side by side, with the 3D label. Dragging rotates the 3D view. "Roll a new ramp" changes the view. The new text is present.
+- Step 11:
+  - Reroll is centered under the slider (within 2 px), below it, and purple. No Noisy circles/XOR buttons, and no "XOR" in the intro.
+  - Both checkboxes show in Boundary and are gone in Sweep.
+  - The switch is not in the card. It sits under the plot in Boundary and under the chart (below "Show the numbers") in Sweep, inside the visual panel.
+  - The Sweep marker checks still pass.
+- Screenshots checked: step 9 (desktop, before and after rotating; phone, after a roll), step 11 Boundary (desktop), Sweep at k = 30 (phone).
+
+**Next Steps:** User review. Still open: step 6 equation notation; whether to bring back the XOR option later.

@@ -25,6 +25,7 @@
 	import ChallengeScene2D from "$components/three/ChallengeScene2D.svelte";
 	import SandboxScene2D from "$components/three/SandboxScene2D.svelte";
 	import HingeLines from "$components/three/HingeLines.svelte";
+	import RampScene3D from "$components/three/RampScene3D.svelte";
 	import RampGallery from "$components/RampGallery.svelte";
 	import RandomFeaturesChart from "$components/RandomFeaturesChart.svelte";
 	import {
@@ -193,6 +194,11 @@
 	});
 	const freeK = $derived(K_STOPS[free.kIndex]);
 	const K30_INDEX = K_STOPS.indexOf(N_TRAIN);
+	const SHOW_DATASET_TOGGLE = false; // user decision: hide Noisy XOR for now
+	function setView(v) {
+		free.view = v;
+		if (v === "sweep") highlight = null;
+	}
 	const freeData = $derived(free.dataset === "xor" ? xorData : circlesData);
 	const freeRamps = $derived(makeRamps(free.seed));
 	const freeModel = $derived(rfFit(freeData.train, freeRamps, freeK));
@@ -291,14 +297,27 @@
 				</div>
 			{/if}
 			<!-- Random-features sandbox (steps 9–11): its own 2D view on top of everything else. -->
-			{#if inSandbox}
+			{#if step === 9}
+				<!-- Step 9: one ramp, 2D (left) next to the same ramp drawn as height (right, rotatable;
+				     user request). -->
+				<div class="view view-top view-ramp-2d" transition:fade={{ duration: 400 }}>
+					<Canvas toneMapping={NoToneMapping}>
+						<SandboxScene2D points={sandbox.train} shadeRamp={oneRamp}>
+							<HingeLines ramps={[oneRamp]} opacity={0.9} />
+						</SandboxScene2D>
+					</Canvas>
+					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
+				</div>
+				<div class="view view-top view-ramp-3d" transition:fade={{ duration: 400 }}>
+					<Canvas toneMapping={NoToneMapping}>
+						<RampScene3D ramp={oneRamp} points={sandbox.train} />
+					</Canvas>
+					<span class="view-label">3D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub>, ramp value</span>
+				</div>
+			{:else if inSandbox}
 				<div class="view view-top" transition:fade={{ duration: 400 }}>
 					<Canvas toneMapping={NoToneMapping}>
-						{#if step === 9}
-							<SandboxScene2D points={sandbox.train} shadeRamp={oneRamp}>
-								<HingeLines ramps={[oneRamp]} opacity={0.9} />
-							</SandboxScene2D>
-						{:else if step === 10}
+						{#if step === 10}
 							<SandboxScene2D points={sandbox.train} score={guided.model.score}>
 								<HingeLines ramps={guided.model.ramps} {highlight} />
 							</SandboxScene2D>
@@ -321,12 +340,30 @@
 			<!-- Step 11's Sweep view: the same chart, with the reader's k and their own test score
 			     marked, for the current dataset. -->
 			{#if sweepView}
-				<div class="view view-top view-chart" transition:fade={{ duration: 400 }}>
+				<div class="view view-top view-chart view-chart-docked" transition:fade={{ duration: 400 }}>
 					<RandomFeaturesChart
 						dataset={free.dataset}
 						currentK={freeK}
 						currentTest={freeTest.correct / freeTest.total}
 					/>
+				</div>
+			{/if}
+			<!-- Step 11: Boundary | Sweep switch under the graph (user decision), shown in both views
+			     so the reader can switch back from the chart. -->
+			{#if step === 11}
+				<div class="view-dock" transition:fade={{ duration: 400 }}>
+					<div class="features view-toggle" role="group" aria-label="View">
+						<button
+							class="feature-btn"
+							aria-pressed={free.view === "boundary"}
+							onclick={() => setView("boundary")}>Boundary</button
+						>
+						<button
+							class="feature-btn"
+							aria-pressed={free.view === "sweep"}
+							onclick={() => setView("sweep")}>Sweep</button
+						>
+					</div>
 				</div>
 			{/if}
 			<!-- Step 12: the sweep chart (50 random datasets + ramp sets). -->
@@ -705,6 +742,15 @@
 							random line across the plot. On the white side of the line, the feature is 0. On the
 							shaded side, it grows the farther a point is from the line.
 						</p>
+						<!-- ties the ramp to the bowl from 4.2 (user request; draft wording by Claude Code) -->
+						<p>
+							This works just like our first feature,
+							<i>z</i> = <i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup>. That
+							feature gave every point a number, and when we drew that number as height, the points
+							formed a bowl. A ramp also gives every point a number. Drawn as height (the 3D view), it
+							makes a flat floor on the white side and a straight slope on the shaded side, like a
+							ramp. Drag the 3D view to rotate it.
+						</p>
 						<p>
 							On their own, these ramps don't know anything about our data. So can a classifier built
 							from random ramps still find the circle?
@@ -739,6 +785,11 @@
 								{:else if stage === 2}
 									<p>
 										With 10 ramps, the straight pieces start to look like a circle. Test accuracy: 83%.
+										<!-- bowl connection (user request; draft wording by Claude Code). Checked in
+										     Node: at k = 10 the weighted sum is lowest at the centre and rises
+										     outward (−1.7 at r = 0, +0.7 at r = 2, +2.3 at r = 3). -->
+										Add up the ramps, each times its weight, and draw the total as height: it's low in
+										the middle and rises toward the edges, a rough bowl built from flat pieces.
 									</p>
 								{:else if stage === 3}
 									<p>
@@ -806,7 +857,7 @@
 						<h3 class="card-title">Try it yourself</h3>
 						<p>
 							Drag the number of ramps from 1 to 1,000 and watch the test score. Where does it get
-							worse? Does it keep getting worse? Try rerolling the ramps, or switch to the XOR data.
+							worse? Does it keep getting worse? Try rerolling the ramps.
 							Flip to <strong>Sweep</strong> to see the same experiment repeated on 50 random datasets
 							and ramp sets.
 						</p>
@@ -829,24 +880,13 @@
 								<span class="k-tick-label">{N_TRAIN} = number of training points</span>
 							</span>
 						</div>
-						<!-- Boundary | Sweep view switch, directly under the slider (SWEEP_TOGGLE_SPEC.md §1) -->
-						<div class="features view-toggle" role="group" aria-label="View">
-							<button
-								class="feature-btn"
-								aria-pressed={free.view === "boundary"}
-								onclick={() => (free.view = "boundary")}>Boundary</button
-							>
-							<button
-								class="feature-btn"
-								aria-pressed={free.view === "sweep"}
-								onclick={() => {
-									free.view = "sweep";
-									highlight = null;
-								}}>Sweep</button
-							>
+						<!-- Reroll: centered under the slider, in its own colour (user decision) -->
+						<div class="reroll-row">
+							<button class="reroll-btn" onclick={() => free.seed++}>Reroll ramps</button>
 						</div>
-						<div class="rf-controls">
-							<button class="reveal-btn" onclick={() => free.seed++}>Reroll ramps</button>
+						<!-- Dataset toggle hidden for now (user decision: hide Noisy XOR; a lone "Noisy
+						     circles" button would do nothing). The XOR data, sweep and setDataset() stay. -->
+						{#if SHOW_DATASET_TOGGLE}
 							<div class="features" role="group" aria-label="Dataset">
 								<button
 									class="feature-btn"
@@ -859,15 +899,18 @@
 									onclick={() => setDataset("xor")}>Noisy XOR</button
 								>
 							</div>
-						</div>
-						<label class="checkbox">
-							<input type="checkbox" bind:checked={free.showHinges} />
-							Show hinge lines
-						</label>
-						<label class="checkbox">
-							<input type="checkbox" bind:checked={free.showTest} />
-							Show test points (faint hollow dots)
-						</label>
+						{/if}
+						<!-- these only affect the 2D plot, so they show in the Boundary view only (user decision) -->
+						{#if free.view === "boundary"}
+							<label class="checkbox">
+								<input type="checkbox" bind:checked={free.showHinges} />
+								Show hinge lines
+							</label>
+							<label class="checkbox">
+								<input type="checkbox" bind:checked={free.showTest} />
+								Show test points (faint hollow dots)
+							</label>
+						{/if}
 						<Readout
 							label="Training points (the ones it learned from)"
 							correct={freeTrain.correct}
@@ -907,8 +950,16 @@
 							automatically mean memorizing the data.
 						</p>
 						<p>
-							The boundary is still a flat cut in the lifted space, just like the plane through the
-							bowl. The ramps decide what shapes that flat cut can make back in 2D.
+							<!-- bowl connection (user request; draft wording by Claude Code). Checked in Node
+							     for ramp seed 671: low centre rising outward at 10, 300 and 1,000 ramps; at 30
+							     the surface swings 15–30× more around each ring. -->
+							This is our bowl again. With <i>z</i> = <i>x</i><sub>1</sub><sup>2</sup> +
+							<i>x</i><sub>2</sub><sup>2</sup>, we chose the bowl ourselves and cut it with a flat
+							plane. With ramps, the computer adds them up, each times its weight, and builds its own
+							surface out of flat pieces. For the circles, it's a rough bowl, low in the middle and
+							high at the edges, and the boundary is where a flat cut meets it, just like the plane
+							through our bowl. At 30 ramps, that surface is crumpled, which is why the boundary goes
+							wild.
 						</p>
 					</div>
 				</div>
@@ -1369,24 +1420,50 @@
 		color: var(--color-fg-light);
 	}
 
+	/* Step 11: Boundary | Sweep switch, docked at the bottom of the visual panel, under the plot
+	   (the plot ends at 50% + 39cqmin of the panel, well above this) and under the chart (which
+	   leaves room for it, see .view-chart-docked). */
+	.view-dock {
+		position: absolute;
+		left: 50%;
+		bottom: 1.25rem;
+		transform: translateX(-50%);
+		z-index: calc(var(--z-base) + 3);
+	}
+
 	.view-toggle {
-		margin-top: 0.25rem;
-	}
-
-	.rf-controls {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.75rem;
-		margin-top: 1rem;
-	}
-
-	.rf-controls .reveal-btn {
-		margin: 0;
-	}
-
-	.rf-controls .features {
 		margin-top: 0;
+		justify-content: center;
+	}
+
+	.view-chart-docked {
+		padding-bottom: 3.75rem;
+		box-sizing: border-box;
+	}
+
+	/* Step 11: Reroll, centered under the slider, in the accent colour so it stands apart from
+	   the toggle buttons */
+	.reroll-row {
+		display: flex;
+		justify-content: center;
+		margin-top: 0.5rem;
+	}
+
+	.reroll-btn {
+		padding: 0.45rem 1.25rem;
+		font-family: var(--font-sans);
+		font-size: var(--14px, 14px);
+		font-weight: 700;
+		color: var(--color-white);
+		background: #7b3fa0;
+		border: none;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+
+	.reroll-btn:hover,
+	.reroll-btn:focus-visible {
+		background: #632f83;
 	}
 
 	/* "= number of training points" tick under the ramps slider. The slider sits between its
@@ -1417,6 +1494,17 @@
 		font-size: 12px;
 		color: var(--color-fg-light);
 		white-space: nowrap;
+	}
+
+	/* Step 9: 2D (left half) and 3D ramp (right half) side by side */
+	.view-ramp-2d {
+		width: 50%;
+	}
+
+	.view-ramp-3d {
+		left: 50%;
+		width: 50%;
+		border-left: 1px solid var(--color-border);
 	}
 
 	/* Step 12: the chart sits above the sandbox view */

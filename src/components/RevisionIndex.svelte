@@ -601,9 +601,8 @@
 					<div class="card">
 						<p><strong>Your turn.</strong> Here's a new dataset.</p>
 						<p>
-							This time the <strong style:color={COLORS.blue}>blue</strong> points sit in the
-							top-right and bottom-left corners, and the
-							<strong style:color={COLORS.red}>red</strong> points in the other two. Our old feature
+							This time the <strong style:color={COLORS.blue}>blue</strong> and
+							<strong style:color={COLORS.red}>red</strong> points are separated into four corners. Our old feature
 							<i>z</i> = <i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup> is
 							selected below. Can it separate them?
 						</p>

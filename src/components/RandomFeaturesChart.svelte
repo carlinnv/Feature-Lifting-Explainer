@@ -4,8 +4,16 @@
 	// scripts/investigate-random.js. Light 25th–75th percentile band on the test line, a dashed
 	// line at k = number of training points, a faint "guessing" line at 50%, lines labelled
 	// directly. Same look and colours as SummaryChart.svelte (neither is the class blue/red).
+	//
+	// Optional props (SWEEP_TOGGLE_SPEC.md §2–§3, step 11's Sweep view), all off by default so
+	// step 12 renders as before:
+	//   dataset      "circles" (default, top-level rows) | "xor" (data.xor.rows)
+	//   currentK     faint vertical line at that k, filled dots on both average lines, "{k} ramps"
+	//   currentTest  0–1: hollow dot at (currentK, currentTest), the reader's own run, "your ramps"
 	import { scaleLog, scaleLinear, line as d3line, area as d3area } from "d3";
 	import data from "$data/randomFeatures.json";
+
+	let { dataset = "circles", currentK = null, currentTest = null } = $props();
 
 	const SERIES = [
 		{ key: "train", label: "Training points", color: "#6A4C93" },
@@ -18,7 +26,7 @@
 	const iw = $derived(Math.max(10, width - margin.left - margin.right));
 	const ih = $derived(Math.max(10, height - margin.top - margin.bottom));
 
-	const rows = data.rows;
+	const rows = $derived(dataset === "xor" ? data.xor.rows : data.rows);
 	const N = data.nTrain;
 	const x = $derived(scaleLog().domain([1, 1000]).range([0, iw]));
 	const y = $derived(scaleLinear().domain([0.4, 1]).range([ih, 0]));
@@ -26,6 +34,15 @@
 	const yTicks = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 	const pct = (v) => `${Math.round(v * 100)}%`;
 	const fmtK = (k) => (k >= 1000 ? "1,000" : String(k));
+
+	// marker: the average row at the reader's k (k is always one of the slider stops)
+	const markRow = $derived(currentK === null ? null : (rows.find((r) => r.k === currentK) ?? null));
+	const mx = $derived(markRow ? x(markRow.k) : 0);
+	// "{k} ramps" sits above the plot; anchored so it never runs past either end
+	const kAnchor = $derived(mx < 40 ? "start" : mx > iw - 40 ? "end" : "middle");
+	// "your ramps" sits left of the hollow dot (right of the dashed "= number of training
+	// points" label side), unless the dot is too close to the left edge
+	const yourLeft = $derived(mx > 80);
 
 	const linePath = (key) =>
 		d3line()
@@ -83,6 +100,27 @@
 					{#each SERIES as s (s.key)}
 						<path class="series" data-key={s.key} d={linePath(s.key)} fill="none" stroke={s.color} stroke-width="2.5" stroke-linejoin="round" />
 					{/each}
+
+					<!-- the reader's k: faint line, dots on the averages, hollow dot for their own run -->
+					{#if markRow}
+						<line class="current" x1={mx} x2={mx} y1="0" y2={ih} />
+						<text class="current-label" x={mx} y="-8" text-anchor={kAnchor}
+							>{markRow.k.toLocaleString("en-US")} {markRow.k === 1 ? "ramp" : "ramps"}</text
+						>
+						{#each SERIES as s (s.key)}
+							<circle class="avg-dot" data-key={s.key} cx={mx} cy={y(markRow[s.key].mean)} r="5" fill={s.color} stroke="white" stroke-width="2" />
+						{/each}
+						{#if currentTest !== null}
+							<circle class="your-dot" cx={mx} cy={y(currentTest)} r="6" fill="white" stroke="#009988" stroke-width="2.5" />
+							<text
+								class="your-label"
+								x={yourLeft ? mx - 10 : mx + 10}
+								y={y(currentTest)}
+								dy="0.32em"
+								text-anchor={yourLeft ? "end" : "start"}>your ramps</text
+							>
+						{/if}
+					{/if}
 
 					{#each endLabels as s (s.key)}
 						<circle cx={iw + 10} cy={s.ty} r="3" fill={s.color} />
@@ -176,6 +214,26 @@
 	.marker-label {
 		font-size: 12px;
 		fill: #444;
+	}
+
+	.current {
+		stroke: #bbb;
+		stroke-width: 1.5;
+	}
+
+	.current-label {
+		font-size: 12px;
+		font-weight: 700;
+		fill: #444;
+	}
+
+	.your-label {
+		font-size: 12px;
+		font-weight: 700;
+		fill: #007a6d;
+		paint-order: stroke;
+		stroke: white;
+		stroke-width: 3px;
 	}
 
 	.end-label {

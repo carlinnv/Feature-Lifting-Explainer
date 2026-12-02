@@ -114,7 +114,9 @@
 	// is still on /.)
 	const inChallenge = $derived(step === 8);
 	const covered = $derived(step >= 8);
-	const inSandbox = $derived(step >= 9 && step <= 11);
+	// step 11's Sweep view shows the chart in place of the 2D plot (SWEEP_TOGGLE_SPEC.md)
+	const sweepView = $derived(step === 11 && free.view === "sweep");
+	const inSandbox = $derived(step >= 9 && step <= 11 && !sweepView);
 	const inTakeaway = $derived(step === 12);
 
 	const challengeCorrect = $derived(challengeScore.current.correct);
@@ -129,7 +131,9 @@
 			challenge.revealed = true;
 			submitMessage = "";
 		} else {
-			submitMessage = `Not quite: ${challengeCorrect} of ${xor.length} points are on the correct side. Try moving the cut or picking a different feature. Get all ${xor.length} right to unlock the 3D view.`;
+			// percentage only, like the readouts (user design rule)
+			const pct = Math.round((100 * challengeCorrect) / xor.length);
+			submitMessage = `Not quite: ${pct}% of the points are on the correct side. Try moving the cut or picking a different feature. Get every point right to unlock the 3D view.`;
 		}
 	}
 	$effect(() => {
@@ -182,6 +186,8 @@
 		seed: GUIDED_RAMP_SEED,
 		dataset: "circles",
 		showHinges: true,
+		// SWEEP_TOGGLE_SPEC.md: "boundary" (2D plot) | "sweep" (the averaged chart, with a marker)
+		view: "boundary",
 		showTest: false,
 		best: null
 	});
@@ -224,6 +230,8 @@
 			// Step 10 (guided ramps) starts at stage A, except coming back up from free play (last stage).
 			if (s === 10 && prevStep !== 10) stage = prevStep >= 11 ? LAST_STAGE : 0;
 			if (s !== 10 && s !== 11) highlight = null;
+			// step 11 always (re)starts in the Boundary view; leaving it resets the toggle too
+			if (s !== prevStep && (s === 11 || prevStep === 11)) free.view = "boundary";
 			prevStep = s;
 			// 4.2's lift: reset above it (button offered again); if the reader scrolled on to
 			// step 3 without clicking, lift anyway since the bowl step needs the 3D view.
@@ -310,6 +318,17 @@
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
 				</div>
 			{/if}
+			<!-- Step 11's Sweep view: the same chart, with the reader's k and their own test score
+			     marked, for the current dataset. -->
+			{#if sweepView}
+				<div class="view view-top view-chart" transition:fade={{ duration: 400 }}>
+					<RandomFeaturesChart
+						dataset={free.dataset}
+						currentK={freeK}
+						currentTest={freeTest.correct / freeTest.total}
+					/>
+				</div>
+			{/if}
 			<!-- Step 12: the sweep chart (50 random datasets + ramp sets). -->
 			{#if inTakeaway}
 				<div class="view view-top view-chart" transition:fade={{ duration: 400 }}>
@@ -371,7 +390,7 @@
 							<strong>Try it yourself:</strong> drag the two white handles to move the line. Can you
 							find a line that separates the red points from the blue ones?
 						</p>
-						<Readout correct={lineCorrect} total={circles.length} />
+						<Readout correct={lineCorrect} total={circles.length} showCount={false} />
 					</div>
 				</div>
 
@@ -471,7 +490,7 @@
 							/>
 							<span class="slider-value">{plane.t.toFixed(2)}</span>
 						</label>
-						<Readout correct={planeCorrect} total={circles.length} />
+						<Readout correct={planeCorrect} total={circles.length} showCount={false} />
 					</div>
 				</div>
 
@@ -555,7 +574,7 @@
 							either way.
 						</p>
 						</details>
-						<Readout correct={tiltedCorrect} total={circles.length} />
+						<Readout correct={tiltedCorrect} total={circles.length} showCount={false} />
 					</div>
 				</div>
 
@@ -641,7 +660,7 @@
 						<!-- Accuracy is hidden until a correct Submit (user decision), so the user commits
 						     to an answer; a wrong Submit still reports the score in its message. -->
 						{#if challenge.revealed}
-							<Readout correct={challengeCorrect} total={xor.length} />
+							<Readout correct={challengeCorrect} total={xor.length} showCount={false} />
 						{/if}
 						{#if !challenge.revealed}
 							<!-- Part 1: say what to do and what Submit unlocks -->
@@ -683,8 +702,8 @@
 						<p>
 							So far, we've picked our features by looking at the data. Another option is to let the
 							computer make features at random. Each random feature is a <strong>ramp</strong>: pick a
-							random line across the plot. On one side the feature is 0; on the other side it rises
-							the farther you get from the line.
+							random line across the plot. On the white side of the line, the feature is 0. On the
+							shaded side, it grows the farther a point is from the line.
 						</p>
 						<p>
 							On their own, these ramps don't know anything about our data. So can a classifier built
@@ -788,6 +807,8 @@
 						<p>
 							Drag the number of ramps from 1 to 1,000 and watch the test score. Where does it get
 							worse? Does it keep getting worse? Try rerolling the ramps, or switch to the XOR data.
+							Flip to <strong>Sweep</strong> to see the same experiment repeated on 50 random datasets
+							and ramp sets.
 						</p>
 						<label class="slider">
 							<span class="slider-label">Ramps</span>
@@ -807,6 +828,22 @@
 								<span class="k-tick-mark"></span>
 								<span class="k-tick-label">{N_TRAIN} = number of training points</span>
 							</span>
+						</div>
+						<!-- Boundary | Sweep view switch, directly under the slider (SWEEP_TOGGLE_SPEC.md §1) -->
+						<div class="features view-toggle" role="group" aria-label="View">
+							<button
+								class="feature-btn"
+								aria-pressed={free.view === "boundary"}
+								onclick={() => (free.view = "boundary")}>Boundary</button
+							>
+							<button
+								class="feature-btn"
+								aria-pressed={free.view === "sweep"}
+								onclick={() => {
+									free.view = "sweep";
+									highlight = null;
+								}}>Sweep</button
+							>
 						</div>
 						<div class="rf-controls">
 							<button class="reveal-btn" onclick={() => free.seed++}>Reroll ramps</button>
@@ -845,8 +882,10 @@
 							best={free.best}
 							showCount={false}
 						/>
-						<p class="gallery-label">Ramps with the biggest weights (hover to find their hinge):</p>
-						<RampGallery ramps={freeModel.ramps} weights={freeModel.weights} n={6} bind:highlight />
+						{#if free.view === "boundary"}
+							<p class="gallery-label">Ramps with the biggest weights (hover to find their hinge):</p>
+							<RampGallery ramps={freeModel.ramps} weights={freeModel.weights} n={6} bind:highlight />
+						{/if}
 					</div>
 				</div>
 
@@ -1328,6 +1367,10 @@
 		font-family: var(--font-sans);
 		font-size: var(--14px, 14px);
 		color: var(--color-fg-light);
+	}
+
+	.view-toggle {
+		margin-top: 0.25rem;
 	}
 
 	.rf-controls {

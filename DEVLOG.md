@@ -1600,3 +1600,115 @@
 - User review of the draft text and the Claude Code additions above.
 - Decide whether to fix "1 points" in the shared `Readout`.
 - Open from earlier: the step 6 equation notation; whether to apply the percentage-only rule to the other readouts.
+
+## 2026-12-02: Step 9 ramp sentence now points at the visual
+
+**Task:** "what does this mean? On one side the feature is 0; on the other side it rises the farther you get from the line.", then "yes, change it to point at the visual"
+
+**Changes (completed, by Claude Code):** Claude Code explained the sentence: a ramp is 0 on one side of its hinge line and equals the distance past the line (times a fixed factor) on the other, like a flat floor that turns into a slope. In step 9's text, "On one side the feature is 0; on the other side it rises the farther you get from the line." became "On the white side of the line, the feature is 0. On the shaded side, it grows the farther a point is from the line." (Claude Code's suggested wording, accepted by the user). It matches step 9's 2D view, which is white where the ramp is 0 and darker gray where its value is bigger.
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:** None.
+
+**Resolution:** —
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). 73 checks pass at 1400×900 and 390×844 (including a new check for the sentence), with no console errors.
+
+**Next Steps:** Unchanged from the previous entry.
+
+## 2026-12-02: Step 11 Boundary | Sweep toggle (SWEEP_TOGGLE_SPEC.md)
+
+**Task:** SWEEP_TOGGLE_SPEC.md, attached without a message (taken as a request to implement it).
+
+**Changes (completed, by Claude Code; card sentence is the spec's draft wording):**
+- **Step 11 toggle:** a **Boundary | Sweep** switch directly under the Ramps slider, in the same style as the dataset buttons (`aria-pressed`). The default is Boundary. Entering step 11 from either side, or leaving it, resets the toggle to Boundary.
+  - In Sweep, the visual panel shows `RandomFeaturesChart` instead of the 2D plot, and the ramp gallery is hidden.
+  - The slider, Reroll, dataset toggle, checkboxes and readouts keep working. The checkboxes only affect Boundary.
+  - Card sentence: "Flip to **Sweep** to see the same experiment repeated on 50 random datasets and ramp sets." It's appended to the intro paragraph.
+- **`RandomFeaturesChart.svelte`:** new optional props, all off by default, so step 12 is unchanged.
+  - `dataset` ("circles" | "xor").
+  - `currentK`: a faint vertical line, a "{k} ramps" label above the plot, and filled dots on both average lines. The label is anchored left or right near the ends so it stays inside the plot.
+  - `currentTest`: a hollow dot for the reader's own test score, labeled "your ramps". The label sits left of the dot, away from the "= number of training points" label, unless the dot is near the left edge.
+  - Step 11 passes `currentK = freeK`, `currentTest` = the step 11 test accuracy, and the current dataset.
+- **`scripts/investigate-random.js`:** also runs noisy XOR (20 stops × 50 seeds, seed blocks 70000 / 80000 / 90000) and writes it to `xor.rows` in `randomFeatures.json`. The top-level circles `rows` are byte-for-byte unchanged (checked against a copy taken before the change).
+
+**XOR sweep (printed for the user):**
+
+| k | 1 | 3 | 10 | 20 | 30 | 40 | 100 | 300 | 1000 |
+|---|---|---|---|---|---|---|---|---|---|
+| Train | 57% | 73% | 97% | 100% | 100% | 100% | 100% | 100% | 100% |
+| Test | 57% | 70% | 90% | 84% | **77%** | 84% | 90% | 92% | 92% |
+
+This matches the earlier check (57% / 90% / 77% / 92% at 1 / 10 / 30 / 1,000).
+
+**Talk prep (§4), Node:** step 11's starting state (ramp seed 671, noisy circles), train / test %:
+
+| k | 1 | 3 | 10 | 30 | 300 | 1000 |
+|---|---|---|---|---|---|---|
+| Train / Test | 57 / 46 | 73 / 73 | 93 / 83 | 100 / 47 | 100 / 81 | 100 / 80 |
+
+The rise (83% at 10), crash (47% at 30) and recovery (81% at 300) are all visible at these stops. Two things worth knowing for the demo:
+- Training already reaches 100% at k = 25 (test 61%), one stop before 30.
+- 1,000 (80%) is one point below 300 (81%), so the recovery levels off rather than rising further.
+
+All 20 stops: 1: 57/46, 2: 53/53, 3: 73/73, 5: 90/82, 7: 90/82, 10: 93/83, 15: 97/82, 20: 97/82, 25: 100/61, 30: 100/47, 35: 100/49, 40: 100/62, 50: 100/64, 75: 100/72, 100: 100/76, 150: 100/76, 200: 100/80, 300: 100/81, 500: 100/81, 1000: 100/80.
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `src/components/RandomFeaturesChart.svelte`, `scripts/investigate-random.js`, `src/data/randomFeatures.json`, `DEVLOG.md`
+
+**Issues Encountered:** None. (The "1 points higher" wording from the shared `Readout`, noted in an earlier entry, also shows up here.)
+
+**Resolution:** —
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 88 checks pass at each size, with no console errors:
+- Step 11 starts in Boundary. The toggle switches to Sweep, which shows the chart, removes the plot and hides the gallery.
+- At k = 30: the marker sits on the 30 tick, labeled "30 ramps".
+  - The hollow dot's value, read back from the chart's grid lines, rounds to the test readout.
+  - The filled dots equal the JSON averages at 30 (test 0.5997).
+- Reroll moves the hollow dot but not the averages. k = 1,000 moves the marker to the 1,000 tick.
+- The marker labels don't overlap the "= number of training points", "guessing" or line-end labels at k = 30 or k = 1,000 (checked by bounding boxes).
+- Noisy XOR swaps in the XOR averages (0.7658 at 30).
+- Leaving to step 12 and coming back returns to Boundary.
+- Step 12 has no marker and shows the circles data. Earlier checks (steps 0–11, `/`) still pass.
+- Screenshots checked: Sweep at k = 30 (desktop and phone) and k = 1,000 (phone).
+
+**Next Steps:** User review. Still open: §7 3D stretch goal; "1 points" wording in `Readout`; step 6 equation notation; percentage-only rule for the other readouts.
+
+## 2026-12-02: "1 point" wording fixed; all /revision readouts percentage-only
+
+**Task:** "fix the "1 points" wording", then (sent while Claude Code was working) "yes, switch the other accuracy readouts to percentage only"
+
+**Changes (completed, by Claude Code):**
+- `Readout.svelte`: the "Best so far" note now says "1 point higher than now" when the gap is exactly 1, and "N points" otherwise. `Readout` is shared, so this also changes `/`, but only where its sandbox shows a 1-point gap. The user asked for the fix after being told it would affect `/`.
+- `/revision`: the remaining four readouts are now `showCount={false}`: step 1 (line), step 4 (plane), step 6 (tilted plane) and step 8 (XOR, shown after a correct Submit). Together with steps 10 and 11, all eight readouts on `/revision` now show the percentage only. That includes the green "All N points are on the correct side." message at 100%; the bar still turns green. `/` is unchanged.
+
+**Files Modified:** `src/components/Readout.svelte`, `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:**
+- The XOR challenge's wrong-Submit message still gives a count ("Not quite: 50 of 100 points are on the correct side…"). It's a message, not a readout, so it was left as is; the user may want it reworded.
+- A test-script threshold assumed 8 readouts on the page, but the XOR readout only exists after a correct Submit. That was fixed in the script, and a separate check now covers the revealed XOR readout.
+
+**Resolution:** The XOR message is pending the user's decision.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 92 checks pass at each size, with no console errors:
+- Step 11 at k = 1,000 reads "Best so far: 81%, 1 point higher than now".
+- `/revision` has no count lines on any readout, including the revealed XOR readout.
+- `/` still shows its count lines (5 at the time of the check). All earlier checks still pass.
+
+**Next Steps:** User decision on the XOR wrong-Submit message. Still open: §7 3D stretch goal; step 6 equation notation.
+
+## 2026-12-02: XOR wrong-Submit message reworded to a percentage
+
+**Task:** "yes, reword it to percentage"
+
+**Changes (completed, by Claude Code):** On `/revision`, the XOR challenge's wrong-Submit message changed from "Not quite: 50 of 100 points are on the correct side. Try moving the cut or picking a different feature. Get all 100 right to unlock the 3D view." to "Not quite: 50% of the points are on the correct side. Try moving the cut or picking a different feature. Get every point right to unlock the 3D view." The percentage is computed from the score, so it isn't tied to there being 100 points. Claude Code also changed the last sentence ("Get all 100 right" → "Get every point right"), because it was a count too. It now matches the note above the Submit button ("Get every point right, then press Submit…"); the earlier wording came from FEEDBACK_FIXES_SPEC.md Part 1. `/` is unchanged.
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:** None.
+
+**Resolution:** —
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). 92 checks pass at 1400×900 and 390×844, with no console errors. A wrong Submit shows exactly "Not quite: 50% of the points are on the correct side. Try moving the cut or picking a different feature. Get every point right to unlock the 3D view.", with no "N of M" count.
+
+**Next Steps:** Still open: §7 3D stretch goal; step 6 equation notation.

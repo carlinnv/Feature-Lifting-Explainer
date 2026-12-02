@@ -45,7 +45,8 @@
 	{/if}
 	{#if bestPct !== null}
 		<span class="best-note" class:below={belowBest}>
-			Best so far: {bestPct}%{#if belowBest}, {bestPct - pct} points higher than now{/if}
+			Best so far: {bestPct}%{#if belowBest}, {bestPct - pct}
+				{bestPct - pct === 1 ? "point" : "points"} higher than now{/if}
 		</span>
 	{/if}
 </div>

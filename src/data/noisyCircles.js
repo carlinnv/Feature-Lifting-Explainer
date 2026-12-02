@@ -32,8 +32,8 @@ export function mulberry32(a) {
 	};
 }
 
-// Standard normal sample (Box–Muller).
-function gauss(rand) {
+// Standard normal sample (Box–Muller). Exported for noisyXor.js and randomFeatures.js.
+export function gauss(rand) {
 	return Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
 }
 

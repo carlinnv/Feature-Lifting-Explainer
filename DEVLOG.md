@@ -1499,3 +1499,104 @@
 - Stage D screenshot checked.
 
 **Next Steps:** User answers on the two open points above. To revisit later: the step 6 equation notation.
+
+## 2026-12-02: Random-features sandbox (RANDOM_FEATURES_SPEC.md): foundations and number check
+
+**Task:** "implement these features" (with RANDOM_FEATURES_SPEC.md attached). Following the spec's order, Claude Code built the data and model code and the sweep first, and is reporting the numbers before writing any of them into step text (§1, §6).
+
+**Changes (completed, by Claude Code):**
+- `src/utils/randomFeatures.js` (new):
+  - Ramps relu(a₁x₁ + a₂x₂ + b) with a₁, a₂, b ~ N(0, 1). `makeRamps(seed, MAX_K = 1000)`; using k ramps means the first k.
+  - `fit(points, ramps, k)`: least squares with ridge λ = 1e-6 in the dual form, α = (ΦΦᵀ + λI)⁻¹y (30 × 30, Cholesky, Float64), w = Φᵀα. Φ rows are [1, ramp₁, …, ramp_k]; blue = −1, red = +1.
+  - `accuracy`, and the slider stops `K_STOPS`.
+- `src/data/noisyXor.js` (new): noisy XOR with the same N_TRAIN / N_TEST / noise / seed pattern as `noisyCircles.js` (blue top-right and bottom-left). Training seed 26, test seed 4376.
+- `src/data/noisyCircles.js`: `gauss` is now exported (no behavior change).
+- `scripts/investigate-random.js` (new) and `src/data/randomFeatures.json` (generated): 20 slider stops × 50 seeds (each seed is a new training set, test set and ramp set; seed blocks 40000 / 50000 / 60000).
+
+**Planned (not done):** §4 steps 9–12 on `/revision`, §5 components (generalized 2D view, `HingeLines`, `RampGallery`), §4.4 chart, §7 stretch goal, §8 browser tests.
+
+**Results (Node, this repo's code):**
+
+| k | 1 | 3 | 10 | 20 | 30 | 40 | 100 | 300 | 1000 |
+|---|---|---|---|---|---|---|---|---|---|
+| Train | 57% | 74% | 92% | 98% | 100% | 100% | 100% | 100% | 100% |
+| Test | 56% | 68% | 80% | 71% | **60%** | 61% | 68% | 71% | 73% |
+
+(Full sweep: test peaks at 80% for k = 7–10, bottoms at 60% for k = 30–35, then climbs to 73% at k = 1000.)
+- **Repeatability:** same seeds give the same result.
+- **λ:** with λ = 1e-3, test at k = 30 is 72% instead of 60% (the crash mostly disappears, as the spec says); k = 10 and k = 1000 are unchanged.
+- **Threshold:** the bias adds a column, so the exact-fit point is technically k = 29. Test is 62 / 61 / 60 / 61% at k = 28 / 29 / 30 / 31, so the dip is centered on 30 in practice.
+- **Hinge coverage (1,000 ramps):** 72% of hinge lines pass within distance 1 of the origin, 91% within the red ring (radius 2) and 95% cross the plot. No change to the distributions is needed.
+- **Timing at k = 1000:** fit 0.5 ms, 160 × 160 grid 44 ms (100 × 100: 17 ms). Under the spec's ~100 ms limit, so no Web Worker is needed.
+- **Noisy XOR (50 seeds):** test 57% at k = 1, 90% at 10, 77% at 30, 92% at 1000. The crash is milder than for circles.
+- **Guided-path seeds:** on the existing sandbox dataset (training seed 25, test seed 4375), searching ramp seeds 1–2000 shows the rise, crash and recovery (C and E both ≥ 10 points above D) for 76% of seeds. Best candidates, as train/test % for stages A (k = 1), B (3), C (10), D (30), E (300):
+  - ramp seed 671: 57/46, 73/73, 93/83, 100/47, 100/81
+  - ramp seed 1177: 50/48, 83/75, 97/83, 100/46, 100/81
+  - ramp seed 86: 63/48, 67/71, 100/81, 100/46, 100/83
+
+**Files Modified:** `src/utils/randomFeatures.js` (new), `src/data/noisyXor.js` (new), `src/data/noisyCircles.js`, `scripts/investigate-random.js` (new), `src/data/randomFeatures.json` (new), `DEVLOG.md`
+
+**Issues Encountered:** None blocking. The numbers are a little lower than the spec's preliminary Python table (e.g. a 80% vs 82% peak, 73% vs 75% at 1000), but the pattern matches.
+
+**Resolution:** Waiting for the user before building §4–§5 (spec §1: report the numbers first).
+
+**Testing:** Node only (numbers above). No site changes; no browser tests yet.
+
+**Next Steps:** User to confirm the numbers and choose the guided ramp seed (Claude Code suggests 671: training rises gradually and only reaches 100% at stage D); then build steps 9–12.
+
+## 2026-12-02: Random-features sandbox built on /revision (RANDOM_FEATURES_SPEC.md §4–§5, §8)
+
+**Task:** "go ahead with seed 671"
+
+**Changes (completed, by Claude Code; all step text is the spec's draft wording, with Claude Code's numbers and small additions noted below):**
+- **`/revision` steps 9–12 replace the feature-count sandbox** (guided feature path, feature picker, `SummaryChart` takeaway). `/` still has the old sandbox, and its components stay in the repo. There are now 13 steps.
+  - **Step 9, "What if the features were random?":** the noisy-circles training points shaded by one ramp's value (neutral gray-violet, darker = bigger), with its hinge line, and a "Roll a new ramp" button (next seed; starts at ramp seed 1, whose hinge crosses near the center and splits the points 13/17).
+  - **Step 10, "Adding ramps" (guided):** ramp seed 671 (user decision) on the existing sandbox dataset (training seed 25, test seed 4375). Stages A–E = 1, 3, 10, 30, 300 ramps, each with one button: "Add 2 more ramps", "Go to 10 ramps", "Go to 30 ramps", "Go to 300 ramps". Below the text is a "N ramps" line and percentage-only readouts (design rule). From stage B, the 3 biggest-weight ramps are shown in the gallery. "Now it's your turn to explore. ↓" and "Start over" work as before.
+    - Stage text numbers filled in from the Node check: C 83%, D 47%, E 81%.
+    - The required "finds the cut with the smallest weights that fits the training points" sentence sits at the top of the card. Claude Code added "(as closely as it can)", since below 30 ramps no cut fits every point.
+    - Entering step 10 starts at A; coming back up from step 11 restores E.
+  - **Step 11, "Try it yourself":**
+    - Ramps slider over the 20 log-scale stops (1–1,000), with a tick and the label "30 = number of training points".
+    - "Reroll ramps" (seed + 1; starts at 671). Dataset toggle: Noisy circles / Noisy XOR.
+    - "Show hinge lines" (on) and "Show test points" (off).
+    - Percentage-only readouts with "Best so far" on the test readout. It starts fresh in this step and resets when the dataset changes, since that's a different test set.
+    - Gallery of the 6 biggest-weight ramps.
+  - **Step 12, "What happened?":** `RandomFeaturesChart` plus the spec's text. Numbers from `randomFeatures.json` added in parentheses (about 80% at 10 ramps, 60% at 30, 73% at 1,000).
+- **New components:**
+  - `HingeLines.svelte`: all hinge lines clipped to the plot in one `LineSegments`, opacity min(0.5, 3/√k), plus a thicker purple highlighted line.
+  - `RampGallery.svelte`: focusable button tiles drawn on HTML canvases. Hover or focus highlights that ramp's hinge line; labels are on two lines: "ramp 12" / "weight +0.42".
+  - `RandomFeaturesChart.svelte`: log-scale x axis 1–1,000, training and test lines, a 25th–75th percentile band on the test line, a dashed line at 30, a 50% "guessing" line, direct labels, and a "Show the numbers" table.
+- **`SandboxScene2D.svelte`** generalized with optional `score` (any function, > 0 = red), `shadeRamp` (single-ramp shading, no boundary) and `children` (extra layers). Without them it behaves as before, so `/` is unchanged.
+- `RevisionIndex.svelte`: new imports and state; unused imports and styles removed (`.plot-note`, `.takeaways`).
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `src/components/three/SandboxScene2D.svelte`, `src/components/three/HingeLines.svelte` (new), `src/components/RampGallery.svelte` (new), `src/components/RandomFeaturesChart.svelte` (new), `DEVLOG.md`
+
+**Issues Encountered:**
+- The first gallery labels ("ramp 111 · weight +1.68") overflowed the tiles at three per row.
+- In Claude Code's test script, calling `.focus()` from a script doesn't fire focus events in headless Chrome, and one old check still expected the previous step 9. Neither was a site bug.
+- Performance: at k = 1,000, a slider change takes about 60–70 ms to refit, redraw and render two frames in headless Chrome (software WebGL). This is under the spec's ~100 ms limit, so the grid stays at 160 × 160 and no Web Worker was added.
+- Not changed: the shared `Readout` says "1 points higher than now" when the difference is exactly 1 (seen in step 11). Fixing it would also change `/`.
+
+**Resolution:** Gallery labels split onto two lines. Test script now sends the hover and focus events directly. The "1 points" wording is left for the user to decide.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 72 checks pass at each size, with no console errors:
+- `/revision` has 13 steps, all of which activate. Steps 0–8 checks pass as before.
+- Step 9: "Roll a new ramp" changes the view.
+- Step 10:
+  - Stages show 1/3/10/30/300 ramps with readouts 57/46, 73/73, 93/83, 100/47, 100/81, matching the text.
+  - No count lines. The gallery has 3 tiles.
+  - Hovering a tile marks it active and changes the 2D view (highlight); leaving clears it. A focus event on a tile also highlights it, and tiles are buttons.
+  - "Start over" → A. 11 → 10 restores E; 9 → 10 starts at A.
+- Step 11:
+  - Starts at k = 1, 57/46. Slider stop 9 = 30 ramps (100/47); stop 19 = 1,000 (100/80).
+  - Reroll → seed 672 (100/81). XOR → 100/95, with best reset to 95%. All values match the Node expectations.
+  - Both checkboxes change the view. The gallery has 6 tiles. No count lines.
+- Step 12: the chart has 2 lines, the band and the 30 line, and the text is present.
+- Scrolling back to step 8 restores the XOR challenge view. `/` still has 11 steps and its original sandbox.
+- Screenshots checked: step 9 (phone), step 10 at D and at E with a highlight (desktop), step 11 XOR (phone), step 12 (desktop).
+
+**Next Steps (planned, not done):**
+- §7 stretch goal ("Show in 3D" surface).
+- User review of the draft text and the Claude Code additions above.
+- Decide whether to fix "1 points" in the shared `Readout`.
+- Open from earlier: the step 6 equation notation; whether to apply the percentage-only rule to the other readouts.

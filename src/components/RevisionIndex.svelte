@@ -24,24 +24,23 @@
 	import ChallengeScene3D from "$components/three/ChallengeScene3D.svelte";
 	import ChallengeScene2D from "$components/three/ChallengeScene2D.svelte";
 	import SandboxScene2D from "$components/three/SandboxScene2D.svelte";
-	import FeaturePicker from "$components/FeaturePicker.svelte";
-	import SummaryChart from "$components/SummaryChart.svelte";
+	import HingeLines from "$components/three/HingeLines.svelte";
+	import RampGallery from "$components/RampGallery.svelte";
+	import RandomFeaturesChart from "$components/RandomFeaturesChart.svelte";
 	import {
-		fit,
-		accuracy,
-		termFromKey,
-		compareTerms,
-		polyTerms,
-		featureCount
-	} from "$utils/polyClassifier.js";
-	import { shuffleLabels } from "$data/noisyCircles.js";
+		makeRamps,
+		fit as rfFit,
+		accuracy as rfAccuracy,
+		K_STOPS
+	} from "$utils/randomFeatures.js";
+	import { N_TEST, N_TRAIN } from "$data/noisyCircles.js";
+	import { makeNoisyXor, XOR_TRAIN_SEED, XOR_TEST_SEED } from "$data/noisyXor.js";
 	import { FEATURES, featureById, featureRange } from "$utils/features.js";
 	import { xor } from "$data/xor.js";
 	import { fade } from "svelte/transition";
 	import { circles } from "$data/circles.js";
 	import { scorePlane, planeBowlCircle } from "$utils/lift.js";
 	import { gsap } from "gsap";
-	import { untrack } from "svelte";
 	import { resolve } from "$app/paths";
 
 	// Title arrow: glide down to the first section (jump instead if the reader prefers
@@ -110,13 +109,13 @@
 
 	// Section 4.5: the XOR challenge (step 8) replaces the visual with its own 3D (left) and 2D
 	// (right) views. The main scene stays mounted underneath (hidden) so scrolling back is seamless.
-	// The sandbox (steps 9–10) does the same with its own view on top; step 11 shows the chart.
-	// (User decisions: the spec's "What we've learned so far" step and separate tilt step removed;
-	// "How many features should we add?" merged into the guided path.)
+	// The random-features sandbox (steps 9–11, RANDOM_FEATURES_SPEC.md) does the same with its
+	// own view on top; step 12 shows the chart. (It replaced the feature-count sandbox; that one
+	// is still on /.)
 	const inChallenge = $derived(step === 8);
 	const covered = $derived(step >= 8);
-	const inSandbox = $derived(step === 9 || step === 10);
-	const inTakeaway = $derived(step === 11);
+	const inSandbox = $derived(step >= 9 && step <= 11);
+	const inTakeaway = $derived(step === 12);
 
 	const challengeCorrect = $derived(challengeScore.current.correct);
 	const challengeFeature = $derived(featureById(challenge.featureId));
@@ -139,47 +138,70 @@
 		submitMessage = "";
 	});
 
-	// Step 9: guided path. Fixed stages, each one change; separate from the reader's own picks
-	// in step 10 (user decision), so sandbox.selected is never touched here. Stage C includes
-	// x1, x2 (user decision, "for now"). Stage D shuffles the training labels (user decision).
-	// Numbers checked in Node (see DEVLOG): A 90/88, B 100/85, C 100/83, D 100/46.
-	const ALL_KEYS = ["r2", ...polyTerms(4).map((t) => t.key)];
-	const shuffledTrain = shuffleLabels(sandbox.train);
-	const terms = (keys) => keys.map(termFromKey).sort(compareTerms);
-	const GUIDED = [
-		{ keys: ["r2"], points: sandbox.train },
-		{ keys: ["r2", "2,0", "1,1", "0,2"], points: sandbox.train },
-		{ keys: ALL_KEYS, points: sandbox.train },
-		{ keys: ALL_KEYS, points: shuffledTrain }
-	].map((g) => {
-		const model = fit(g.points, terms(g.keys));
-		return { ...g, model, train: accuracy(model, g.points), test: accuracy(model, sandbox.test) };
+	// ---- Random-features sandbox (steps 9–12, RANDOM_FEATURES_SPEC.md). Step text is draft
+	// wording by Claude Code. Data: the same noisy circles as before (sandbox.train / .test).
+
+	// Step 9: one ramp, shaded by its value. "Roll a new ramp" moves to the next seed. Seed 1's
+	// hinge passes near the centre and splits the points 13 / 17 (checked in Node).
+	let oneRampSeed = $state(1);
+	const oneRamp = $derived(makeRamps(oneRampSeed, 1)[0]);
+
+	// Step 10: guided path, one fixed ramp set (seed 671, user decision: training rises
+	// gradually and first reaches 100% at stage D). Train / test % checked in Node (DEVLOG):
+	// A 57/46, B 73/73, C 93/83, D 100/47, E 100/81.
+	const GUIDED_RAMP_SEED = 671;
+	const GUIDED_KS = [1, 3, 10, 30, 300];
+	const guidedRamps = makeRamps(GUIDED_RAMP_SEED, GUIDED_KS.at(-1));
+	const GUIDED = GUIDED_KS.map((k) => {
+		const model = rfFit(sandbox.train, guidedRamps, k);
+		return { k, model, train: rfAccuracy(model, sandbox.train), test: rfAccuracy(model, sandbox.test) };
 	});
 	const LAST_STAGE = GUIDED.length - 1;
 	let stage = $state(0);
 	const guided = $derived(GUIDED[stage]);
-	// "best so far" for the guided path: the best test score among the stages seen
-	const guidedBest = $derived(Math.max(...GUIDED.slice(0, stage + 1).map((g) => g.test.correct)));
 	const nextStage = () => (stage = Math.min(stage + 1, LAST_STAGE));
 	const scrollToFreePlay = () => {
 		const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		freePlayEl?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
 	};
 	let freePlayEl = $state();
-	// last settled step, so step 9 knows which way the reader came from
+	// last settled step, so step 10 knows which way the reader came from
 	let prevStep = 0;
 
-	// Sandbox (steps 9–10). Draft wording by Claude Code; the user will revise.
-	const nFeatures = $derived(sandbox.terms.length);
-	// the straight-line fit is exactly the starting x1, x2 pair
-	// Keep the sandbox's best test score so far (for the "Best so far" marker).
-	$effect(() => {
-		const c = sandbox.testScore.correct;
-		untrack(() => sandbox.recordTest(c));
+	// Ramp gallery hover/focus → highlighted hinge line in the 2D view (steps 10–11).
+	let highlight = $state(null);
+
+	// Step 11: free play. k on a log-scale slider (K_STOPS), reroll, dataset, two checkboxes.
+	const xorData = {
+		train: makeNoisyXor({ n: N_TRAIN, seed: XOR_TRAIN_SEED }),
+		test: makeNoisyXor({ n: N_TEST, seed: XOR_TEST_SEED })
+	};
+	const circlesData = { train: sandbox.train, test: sandbox.test };
+	const free = $state({
+		kIndex: 0,
+		seed: GUIDED_RAMP_SEED,
+		dataset: "circles",
+		showHinges: true,
+		showTest: false,
+		best: null
 	});
-	const isLine = $derived(
-		nFeatures === 2 && sandbox.terms.every((t) => t.a + t.b === 1)
-	);
+	const freeK = $derived(K_STOPS[free.kIndex]);
+	const K30_INDEX = K_STOPS.indexOf(N_TRAIN);
+	const freeData = $derived(free.dataset === "xor" ? xorData : circlesData);
+	const freeRamps = $derived(makeRamps(free.seed));
+	const freeModel = $derived(rfFit(freeData.train, freeRamps, freeK));
+	const freeTrain = $derived(rfAccuracy(freeModel, freeData.train));
+	const freeTest = $derived(rfAccuracy(freeModel, freeData.test));
+	// "best so far" starts fresh in this step; a new dataset has a new test set, so it resets
+	$effect(() => {
+		const c = freeTest.correct;
+		if (free.best === null || c > free.best) free.best = c;
+	});
+	function setDataset(d) {
+		if (free.dataset === d) return;
+		free.dataset = d;
+		free.best = null;
+	}
 
 	// 2-decimal display without "-0.00" (the x1·x2 slider passes through tiny negatives near 0)
 	const fmt = (v) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
@@ -199,8 +221,9 @@
 			// Tilt only exists in step 6; leaving it (either way) levels the plane again, so step 7
 			// and the 4.3 readout always show the untilted plane.
 			if (s !== 6 && plane.tilt !== 0) gsap.to(plane, { tilt: 0, duration: 0.4, ease: "power2.out" });
-			// Step 9 starts at stage A, except coming back up from free play (last stage).
-			if (s === 9 && prevStep !== 9) stage = prevStep >= 10 ? LAST_STAGE : 0;
+			// Step 10 (guided ramps) starts at stage A, except coming back up from free play (last stage).
+			if (s === 10 && prevStep !== 10) stage = prevStep >= 11 ? LAST_STAGE : 0;
+			if (s !== 10 && s !== 11) highlight = null;
 			prevStep = s;
 			// 4.2's lift: reset above it (button offered again); if the reader scrolled on to
 			// step 3 without clicking, lift anyway since the bowl step needs the 3D view.
@@ -259,45 +282,38 @@
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
 				</div>
 			{/if}
-			<!-- Sandbox (steps 9–10): its own 2D view on top of everything else. -->
+			<!-- Random-features sandbox (steps 9–11): its own 2D view on top of everything else. -->
 			{#if inSandbox}
 				<div class="view view-top" transition:fade={{ duration: 400 }}>
 					<Canvas toneMapping={NoToneMapping}>
 						{#if step === 9}
-							<SandboxScene2D model={guided.model} points={guided.points} />
+							<SandboxScene2D points={sandbox.train} shadeRamp={oneRamp}>
+								<HingeLines ramps={[oneRamp]} opacity={0.9} />
+							</SandboxScene2D>
+						{:else if step === 10}
+							<SandboxScene2D points={sandbox.train} score={guided.model.score}>
+								<HingeLines ramps={guided.model.ramps} {highlight} />
+							</SandboxScene2D>
 						{:else}
 							<SandboxScene2D
-								model={sandbox.model}
-								points={sandbox.train}
-								test={sandbox.test}
-								showTest={sandbox.showTest}
-							/>
+								points={freeData.train}
+								test={freeData.test}
+								showTest={free.showTest}
+								score={freeModel.score}
+							>
+								{#if free.showHinges}
+									<HingeLines ramps={freeModel.ramps} {highlight} />
+								{/if}
+							</SandboxScene2D>
 						{/if}
 					</Canvas>
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
-					{#if step === 10}
-						<!-- ties back to the main linear-vs-curved idea (draft wording by Claude Code) -->
-						<p class="plot-note">
-							{#if nFeatures === 0}
-								With no features, the classifier can't tell any points apart.
-							{:else if nFeatures === 1}
-								With one feature, the flat cut is just a cut at one value of that feature, like the
-								plane height earlier.
-							{:else if isLine}
-								Your classifier is cutting the 2D plot with a straight line.
-							{:else}
-								Your classifier is cutting a {nFeatures}-dimensional space with a flat cut.
-								{#if nFeatures > 3}We can't draw that, but the cut is still flat.{/if}
-							{/if}
-						</p>
-					{/if}
 				</div>
 			{/if}
-			<!-- Step 11: the takeaway chart (50 random datasets), in place of the sandbox plot. -->
+			<!-- Step 12: the sweep chart (50 random datasets + ramp sets). -->
 			{#if inTakeaway}
 				<div class="view view-top view-chart" transition:fade={{ duration: 400 }}>
-					<!-- the chart counts single terms only: up to 4th powers = 14 (x1² + x2² not counted) -->
-					<SummaryChart sandboxFeatures={featureCount(4)} />
+					<RandomFeaturesChart />
 				</div>
 			{/if}
 			<div class="view view-main">
@@ -661,58 +677,67 @@
 					</div>
 				</div>
 
-				<!-- Sandbox, step 9 (/revision): "How many features should we add?" merged with the guided
-				     path (user decision). The intro is compressed to two points: adding several features at
-				     once, and the new dataset (draft wording by Claude Code). Guided path: one change per
-				     click, no choices. Stage texts: draft wording from FEEDBACK_FIXES_SPEC.md; stage D
-				     text and the label explanation by Claude Code. -->
+				<!-- Step 9 (RANDOM_FEATURES_SPEC.md §4.1): one random ramp. Draft wording from the spec. -->
 				<div class="step" class:active={step === 9}>
 					<div class="card">
-						<h3 class="card-title">How many features should we add?</h3>
+						<h3 class="card-title">What if the features were random?</h3>
 						<p>
-							So far, we've added one new feature, z. But we can also add several at once:
-							<i>x</i><sub>1</sub><sup>2</sup>, <i>x</i><sub>2</sub><sup>2</sup>,
-							<i>x</i><sub>1</sub> · <i>x</i><sub>2</sub>, <i>x</i><sub>1</sub><sup>3</sup>, and so
-							on. Each one lets the boundary bend into more shapes back on the 2D plot.
+							So far, we've picked our features by looking at the data. Another option is to let the
+							computer make features at random. Each random feature is a <strong>ramp</strong>: pick a
+							random line across the plot. On one side the feature is 0; on the other side it rises
+							the farther you get from the line.
 						</p>
 						<p>
-							Here's a new dataset. It's a little messier than our first one. The
-							<strong style:color={COLORS.blue}>blue</strong> and
-							<strong style:color={COLORS.red}>red</strong> points overlap a little, like real data might.
-							Let's try adding our circle feature first.
+							On their own, these ramps don't know anything about our data. So can a classifier built
+							from random ramps still find the circle?
+						</p>
+						<button class="card-btn" onclick={() => oneRampSeed++}>Roll a new ramp</button>
+					</div>
+				</div>
+
+				<!-- Step 10 (§4.2): guided path, one button per stage. Stage texts: draft wording from the
+				     spec with the seed-671 numbers filled in; the "smallest weights" line is required by
+				     §3 ("as closely as it can" added by Claude Code, since below 30 ramps it can't fit
+				     every point). -->
+				<div class="step" class:active={step === 10}>
+					<div class="card">
+						<h3 class="card-title">Adding ramps</h3>
+						<p class="rf-how">
+							Each time, the computer finds the cut with the smallest weights that fits the training
+							points (as closely as it can).
 						</p>
 						{#key stage}
 							<div in:fade={{ duration: 300 }}>
 								{#if stage === 0}
 									<p>
-										This is our circle feature from before,
-										<i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup>. It gets most
-										training points right, and 88% of new points it has never seen.
+										One ramp gives one bend at most, so the boundary is a straight line. The gray line
+										is the ramp's hinge.
 									</p>
 								{:else if stage === 1}
 									<p>
-										Training jumps to 100%! But look at the new test points: the score went
-										<strong>down</strong>. The boundary bent to catch a few noisy training points, and
-										that doesn't carry over to new data.
+										The boundary is made of straight pieces. It can only change direction where it
+										crosses a gray hinge line.
 									</p>
 								{:else if stage === 2}
 									<p>
-										Still 100% on training, but the boundary is getting wiggly and the test score
-										keeps dropping. The classifier is memorizing the training points, noise included.
+										With 10 ramps, the straight pieces start to look like a circle. Test accuracy: 83%.
+									</p>
+								{:else if stage === 3}
+									<p>
+										30 ramps for 30 training points. Training hits 100%, but the boundary goes wild and
+										test accuracy drops to 47%. With exactly as many ramps as points, only one cut fits
+										every point, and the classifier has to use it.
 									</p>
 								{:else}
 									<p>
-										We kept every point where it was, but dealt the
-										<strong style:color={COLORS.blue}>blue</strong> and
-										<strong style:color={COLORS.red}>red</strong> labels back out at random. These
-										labels are now random: there's no pattern to find. The classifier still scores
-										100% on the training points, so a high training score alone doesn't prove it
-										learned anything. On new points it does worse than guessing.
+										Now there are far more ramps than points, and test accuracy goes back
+										<strong>up</strong> to 81%. With so many ramps, many cuts fit the training points,
+										and the computer picks the one with the smallest weights, the smoothest one.
 									</p>
 								{/if}
 							</div>
 						{/key}
-						<!-- percentages only, no "… of … points" line (user design rule) -->
+						<p class="rf-k">{guided.k} {guided.k === 1 ? "ramp" : "ramps"}</p>
 						<Readout
 							label="Training points (the ones it learned from)"
 							correct={guided.train.correct}
@@ -724,21 +749,25 @@
 							correct={guided.test.correct}
 							total={guided.test.total}
 							celebrate={false}
-							best={guidedBest}
 							showCount={false}
 						/>
+						{#if stage >= 1}
+							<p class="gallery-label">Ramps with the biggest weights (hover to find their hinge):</p>
+							<RampGallery
+								ramps={guided.model.ramps}
+								weights={guided.model.weights}
+								n={3}
+								bind:highlight
+							/>
+						{/if}
 						{#if stage === 0}
-							<button class="card-btn" onclick={nextStage}>
-								Add <i>x</i><sub>1</sub><sup>2</sup>, <i>x</i><sub>2</sub><sup>2</sup>,
-								<i>x</i><sub>1</sub> · <i>x</i><sub>2</sub>
-							</button>
+							<button class="card-btn" onclick={nextStage}>Add 2 more ramps</button>
 						{:else if stage === 1}
-							<button class="card-btn" onclick={nextStage}>
-								Add every remaining feature (<i>x</i><sub>1</sub>, <i>x</i><sub>2</sub>, cubes, 4th
-								powers)
-							</button>
+							<button class="card-btn" onclick={nextStage}>Go to 10 ramps</button>
 						{:else if stage === 2}
-							<button class="card-btn" onclick={nextStage}>Shuffle the labels</button>
+							<button class="card-btn" onclick={nextStage}>Go to 30 ramps</button>
+						{:else if stage === 3}
+							<button class="card-btn" onclick={nextStage}>Go to 300 ramps</button>
 						{:else}
 							<p class="guided-end">
 								<button class="link-btn" onclick={scrollToFreePlay}>
@@ -752,74 +781,97 @@
 					</div>
 				</div>
 
-				<!-- Sandbox, step 10: Try it yourself. Tap features to give them to the classifier and watch the
-				     boundary and both accuracies. Draft wording by Claude Code. -->
-				<div class="step" class:active={step === 10} bind:this={freePlayEl}>
+				<!-- Step 11 (§4.3): free play, where the P5 investigation happens live. Intro text: draft
+				     wording from the spec. -->
+				<div class="step" class:active={step === 11} bind:this={freePlayEl}>
 					<div class="card">
 						<h3 class="card-title">Try it yourself</h3>
-						<!-- Goal: option (a) chosen by the user after the 88% check (no feature set reaches
-						     100% training and 88% on new points). -->
 						<p>
-							Now pick the features yourself. Tap a feature to add it to
-							<strong>Your features</strong>, tap it again there to remove it. Each time, the computer
-							finds the best flat cut, tilting it in every direction it has. Can you find a set of
-							features that gets <strong>100% on the training points</strong> and still gets
-							<strong>88% on new points</strong>?
+							Drag the number of ramps from 1 to 1,000 and watch the test score. Where does it get
+							worse? Does it keep getting worse? Try rerolling the ramps, or switch to the XOR data.
 						</p>
-						<p>
-							Keep an eye on the score for new test points. The gold mark shows the best it has
-							been so far.
-						</p>
-						<FeaturePicker />
+						<label class="slider">
+							<span class="slider-label">Ramps</span>
+							<input
+								type="range"
+								min="0"
+								max={K_STOPS.length - 1}
+								step="1"
+								bind:value={free.kIndex}
+								aria-valuetext="{freeK} ramps"
+							/>
+							<span class="slider-value">{freeK.toLocaleString("en-US")}</span>
+						</label>
+						<!-- tick under the slider at k = number of training points (log-scale stops) -->
+						<div class="k-tick-row" aria-hidden="true">
+							<span class="k-tick" style:left="{(100 * K30_INDEX) / (K_STOPS.length - 1)}%">
+								<span class="k-tick-mark"></span>
+								<span class="k-tick-label">{N_TRAIN} = number of training points</span>
+							</span>
+						</div>
+						<div class="rf-controls">
+							<button class="reveal-btn" onclick={() => free.seed++}>Reroll ramps</button>
+							<div class="features" role="group" aria-label="Dataset">
+								<button
+									class="feature-btn"
+									aria-pressed={free.dataset === "circles"}
+									onclick={() => setDataset("circles")}>Noisy circles</button
+								>
+								<button
+									class="feature-btn"
+									aria-pressed={free.dataset === "xor"}
+									onclick={() => setDataset("xor")}>Noisy XOR</button
+								>
+							</div>
+						</div>
+						<label class="checkbox">
+							<input type="checkbox" bind:checked={free.showHinges} />
+							Show hinge lines
+						</label>
+						<label class="checkbox">
+							<input type="checkbox" bind:checked={free.showTest} />
+							Show test points (faint hollow dots)
+						</label>
 						<Readout
 							label="Training points (the ones it learned from)"
-							correct={sandbox.trainScore.correct}
-							total={sandbox.trainScore.total}
+							correct={freeTrain.correct}
+							total={freeTrain.total}
+							showCount={false}
 						/>
 						<Readout
 							label="New test points (never seen)"
-							correct={sandbox.testScore.correct}
-							total={sandbox.testScore.total}
+							correct={freeTest.correct}
+							total={freeTest.total}
 							celebrate={false}
-							best={sandbox.bestTest}
+							best={free.best}
+							showCount={false}
 						/>
-						<label class="checkbox">
-							<input type="checkbox" bind:checked={sandbox.showTest} />
-							Show test points (faint hollow dots)
-						</label>
+						<p class="gallery-label">Ramps with the biggest weights (hover to find their hinge):</p>
+						<RampGallery ramps={freeModel.ramps} weights={freeModel.weights} n={6} bind:highlight />
 					</div>
 				</div>
 
-				<!-- Step 11 (/revision, Part 5): the takeaway. Draft wording from FEEDBACK_FIXES_SPEC.md.
-				     Visual: SummaryChart (50 random datasets). -->
-				<div class="step" class:active={step === 11}>
+				<!-- Step 12 (§4.4): what happened. Draft wording from the spec; numbers from
+				     src/data/randomFeatures.json (peak 80% at 10 ramps, 60% at 30, 73% at 1,000). -->
+				<div class="step" class:active={step === 12}>
 					<div class="card">
-						<h3 class="card-title">The takeaway</h3>
+						<h3 class="card-title">What happened?</h3>
 						<p>
-							More features let a flat cut bend into more shapes back in 2D. That's how one good
-							feature solved the ring. But each feature also gives it more freedom to fit the noise in
-							the training points.
+							This chart repeats the experiment on 50 random datasets and ramp sets. Test accuracy
+							rises (to about 80% at 10 ramps), crashes right where the number of ramps equals the
+							number of training points (60% at 30), then climbs back up as ramps keep increasing
+							(73% at 1,000). This pattern is called <strong>double descent</strong>.
 						</p>
 						<p>
-							The chart repeats the experiment on 50 different random datasets. Training accuracy
-							climbs to 100% and stays there, while accuracy on new points falls.
+							At exactly 30 ramps, only one cut fits all 30 points, so the classifier must use it,
+							however wild. With far more ramps than points, many cuts fit, and the computer picks the
+							one with the smallest weights, the smoothest. That's why adding random features doesn't
+							automatically mean memorizing the data.
 						</p>
-						<p>So:</p>
-						<ul class="takeaways">
-							<li>
-								<strong>100% on the training data isn't the goal.</strong> What matters is how well the
-								classifier does on data it hasn't seen.
-							</li>
-							<li>
-								<strong>The best features are the ones that match the pattern</strong>, not the most
-								features.
-							</li>
-							<li>
-								In real problems there are many more than two features, so we can't plot the data and
-								spot the right one by eye. Choosing features takes experience, and modern models often
-								learn their own.
-							</li>
-						</ul>
+						<p>
+							The boundary is still a flat cut in the lifted space, just like the plane through the
+							bowl. The ramps decide what shapes that flat cut can make back in 2D.
+						</p>
 					</div>
 				</div>
 			</Scrolly>
@@ -988,27 +1040,12 @@
 		border-left: 1px solid var(--color-border);
 	}
 
-	/* Sandbox (steps 9–10) and chart (11): full-panel view above the challenge views. */
+	/* Sandbox (steps 9–11) and chart (12): full-panel view above the challenge views. */
 	.view-top {
 		left: 0;
 		width: 100%;
 		z-index: calc(var(--z-base) + 1);
 		background: var(--color-bg);
-	}
-
-	/* "Your classifier is cutting a …-dimensional space" note, just under the plot. The
-	   sandbox plot reaches 39cqmin from the centre (EXTENT / (EXTENT + 0.9) of the half-view). */
-	.plot-note {
-		position: absolute;
-		top: calc(50% + 40cqmin + 0.4rem);
-		left: 50%;
-		transform: translateX(-50%);
-		width: min(90%, 30rem);
-		margin: 0;
-		font-family: var(--font-sans);
-		font-size: var(--14px, 14px);
-		text-align: center;
-		color: var(--color-fg-light);
 	}
 
 	/* the global reset hides native checkboxes; bring this one back */
@@ -1245,16 +1282,7 @@
 		color: var(--color-fg-light);
 	}
 
-	.takeaways {
-		margin: 0 0 1rem;
-		padding-left: 1.25rem;
-	}
-
-	.takeaways li {
-		margin-bottom: 0.5rem;
-	}
-
-	/* Step 9: text-style buttons ("Start over", "Now it's your turn…") */
+	/* Step 10: text-style buttons ("Start over", "Now it's your turn…") */
 	.link-btn {
 		padding: 0;
 		font-family: var(--font-sans);
@@ -1282,7 +1310,74 @@
 		color: var(--color-fg-light);
 	}
 
-	/* Step 11: the chart sits above the sandbox view */
+	/* Random-features sandbox (steps 10–11) */
+	.rf-how {
+		font-family: var(--font-sans);
+		font-size: var(--14px, 14px);
+		color: var(--color-fg-light);
+	}
+
+	.rf-k {
+		margin: 0.75rem 0 0;
+		font-family: var(--font-sans);
+		font-size: var(--14px, 14px);
+		font-weight: 700;
+	}
+
+	.gallery-label {
+		margin: 1rem 0 0;
+		font-family: var(--font-sans);
+		font-size: var(--14px, 14px);
+		color: var(--color-fg-light);
+	}
+
+	.rf-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+		margin-top: 1rem;
+	}
+
+	.rf-controls .reveal-btn {
+		margin: 0;
+	}
+
+	.rf-controls .features {
+		margin-top: 0;
+	}
+
+	/* "= number of training points" tick under the ramps slider. The slider sits between its
+	   label and value columns, so the row is inset to roughly the same span. */
+	.k-tick-row {
+		position: relative;
+		height: 2.2rem;
+		margin: 0.15rem 3.25rem 0 3.75rem;
+	}
+
+	.k-tick {
+		position: absolute;
+		top: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		transform: translateX(-50%);
+	}
+
+	.k-tick-mark {
+		width: 2px;
+		height: 0.5rem;
+		background: var(--color-gray-700);
+	}
+
+	.k-tick-label {
+		font-family: var(--font-sans);
+		font-size: 12px;
+		color: var(--color-fg-light);
+		white-space: nowrap;
+	}
+
+	/* Step 12: the chart sits above the sandbox view */
 	.view-chart {
 		z-index: calc(var(--z-base) + 2);
 	}

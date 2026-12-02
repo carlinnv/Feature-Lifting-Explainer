@@ -31,7 +31,22 @@
 
 	// model: a fitted polyClassifier model. points: training points (coloured by their current,
 	// possibly shuffled, labels). test: test points, drawn as faint hollow dots when showTest.
-	let { model, points, test = [], showTest = false } = $props();
+	// /revision's random-features sandbox (RANDOM_FEATURES_SPEC.md §5.1) adds, all optional so
+	// the original page is unchanged:
+	//   score      a function (x1, x2) → number, > 0 = red (randomFeatures.js); used instead of
+	//              `model` when given
+	//   shadeRamp  one ramp { a1, a2, b }: shade the plot by its value in a neutral tint, no
+	//              boundary (step 9, "What if the features were random?")
+	//   children   extra layers inside the scene (hinge lines)
+	let {
+		model = null,
+		points,
+		test = [],
+		showTest = false,
+		score = null,
+		shadeRamp = null,
+		children
+	} = $props();
 
 	const GRID = 160;
 	const TINT = 0.14; // same as FeatureRegions2D
@@ -47,7 +62,24 @@
 	);
 
 	const cell = (2 * EXTENT) / GRID;
-	const logits = $derived(logitGrid(model, GRID, EXTENT));
+
+	// Same grid layout as logitGrid: index = row·GRID + col, x1 from col, x2 from row; > 0 = blue.
+	function gridFrom(fn) {
+		const out = new Float64Array(GRID * GRID);
+		for (let row = 0; row < GRID; row++) {
+			const x2 = -EXTENT + (row + 0.5) * cell;
+			for (let col = 0; col < GRID; col++) out[row * GRID + col] = fn(-EXTENT + (col + 0.5) * cell, x2);
+		}
+		return out;
+	}
+	const rampOf = (r) => (x1, x2) => Math.max(0, r.a1 * x1 + r.a2 * x2 + r.b);
+	const logits = $derived(
+		shadeRamp
+			? gridFrom(rampOf(shadeRamp))
+			: score
+				? gridFrom((x1, x2) => -score(x1, x2))
+				: logitGrid(model, GRID, EXTENT)
+	);
 
 	// --- shading -------------------------------------------------------------------------
 	const texData = new Uint8Array(GRID * GRID * 4);
@@ -64,8 +96,24 @@
 		depthWrite: false
 	});
 
+	// neutral tint for a single ramp's value (not blue/red, which mean the classes)
+	const RAMP = rgb("#5a5a6e");
+	const RAMP_MAX_ALPHA = 0.45;
 	$effect(() => {
 		const L = logits;
+		if (shadeRamp) {
+			let max = 0;
+			for (let i = 0; i < L.length; i++) if (L[i] > max) max = L[i];
+			for (let i = 0; i < L.length; i++) {
+				texData[4 * i] = Math.round(RAMP.r * 255);
+				texData[4 * i + 1] = Math.round(RAMP.g * 255);
+				texData[4 * i + 2] = Math.round(RAMP.b * 255);
+				texData[4 * i + 3] = max > 0 ? Math.round((RAMP_MAX_ALPHA * L[i] * 255) / max) : 0;
+			}
+			texture.needsUpdate = true;
+			invalidate();
+			return;
+		}
 		for (let i = 0; i < L.length; i++) {
 			const c = L[i] > 0 ? BLUE : RED;
 			texData[4 * i] = Math.round(c.r * 255);
@@ -109,8 +157,11 @@
 		}
 		return lines;
 	}
-	// no features = one colour everywhere, so there is no boundary to draw
-	const lines = $derived(model.terms.length ? boundaryLines(logits) : []);
+	// no features = one colour everywhere, so there is no boundary to draw; a single ramp's
+	// shading has no boundary either
+	const lines = $derived(
+		shadeRamp ? [] : score || model.terms.length ? boundaryLines(logits) : []
+	);
 
 	// --- test points (hollow, faint) -----------------------------------------------------
 	const testGeometry = new RingGeometry(0.045, 0.07, 20);
@@ -160,6 +211,8 @@
 />
 
 <Points {points} lift={0} heights={points.map(() => 0)} />
+
+{@render children?.()}
 
 {#each lines as linePoints, i (i)}
 	<T.Mesh>

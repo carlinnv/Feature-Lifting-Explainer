@@ -12,9 +12,9 @@
 	// whole plot, to show a cut at one z value must follow one ring, and every ring is a circle.
 	// Only shown once the collapse has finished. Hovering near a ring emphasises it and shows
 	// its z. `flashKey` (a counter): each increment flashes all rings dark, then fades them back.
-	// `reference` (0 → 1, /revision's "What if the plane tilts?" step): a faint dashed circle where
-	// the untilted plane at the same height would cut, plus a dot at the current circle's centre.
-	// Off (0) by default, so the original version is unchanged.
+	// `centerDot` (0 → 1, /revision's step 6 while the plane is tilted): a small dot at the current
+	// circle's centre. Off (0) by default, so the original version is unchanged. (A faint reference
+	// circle for the untilted plane was removed by user decision.)
 	import { T, useThrelte } from "@threlte/core";
 	import { HTML } from "@threlte/extras";
 	import { Tween } from "svelte/motion";
@@ -32,7 +32,7 @@
 	import Regions2D from "./Regions2D.svelte";
 	import FeatureRegions2D from "./FeatureRegions2D.svelte";
 
-	let { contours = 0, flashKey = 0, reference = 0 } = $props();
+	let { contours = 0, flashKey = 0, centerDot = 0 } = $props();
 
 	const { size, invalidate, dom, camera: cameraStore } = useThrelte();
 
@@ -102,12 +102,12 @@
 
 	const circle = $derived(planeBowlCircle(plane.t, plane.tilt));
 
-	// Reference circle + centre dot, faded in only after the collapse has finished.
-	const refFade = new Tween(0, { duration: 500 });
+	// Centre dot, faded in only after the collapse has finished.
+	const dotFade = new Tween(0, { duration: 500 });
 	$effect(() => {
-		refFade.target = reference;
+		dotFade.target = centerDot;
 	});
-	const refOpacity = $derived(refFade.current * anim.region);
+	const dotOpacity = $derived(dotFade.current * anim.region);
 	const CENTER_R = 0.1; // world units
 
 	let camera = $state();
@@ -170,12 +170,10 @@
 	ringLift={anim.lift}
 	glow={anim.glow}
 />
-{#if refOpacity > 0.001}
-	<!-- untilted plane at the same height: flat dashed ring on the floor, faint -->
-	<SeparatingPlane t={plane.t} tilt={0} planeOpacity={0} ringOpacity={0.35 * refOpacity} ringLift={0} />
+{#if dotOpacity > 0.001}
 	<T.Mesh position={[circle.cx, circle.cy, 0.35]}>
 		<T.CircleGeometry args={[CENTER_R, 24]} />
-		<T.MeshBasicMaterial color="#6b5000" transparent opacity={refOpacity} depthWrite={false} />
+		<T.MeshBasicMaterial color="#6b5000" transparent opacity={dotOpacity} depthWrite={false} />
 	</T.Mesh>
 {/if}
 

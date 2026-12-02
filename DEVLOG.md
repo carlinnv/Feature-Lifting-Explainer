@@ -1324,3 +1324,178 @@
 **Testing:** None (no code changes).
 
 **Next Steps:** Unchanged: user review of `/revision`. Open: Claude Code's stage D text, the "restore last stage" choice, and the long step 8 card on phone.
+
+## 2026-12-02: /revision: tilt moved into step 6 as an optional slider; separate tilt step removed
+
+**Task:** "i actually want to include an optional tilting feature in the "Try it yourself: move the plane up and down." part. you do not need to include an entire explanation, just say that tilting slides it sideways. you can include a small equation that shows how each part changes as you tilt/change the value of z for now. get rid of the individual tilting section"
+
+**Changes (completed, by Claude Code; wording and equation layout are drafts by Claude Code):**
+- Step 6 now has the height slider (relabeled "Plane height c") plus a "Tilt a (optional)" slider (±`TILT_MAX`, along x₁ only), and one line: "Tilting the plane just slides the circle sideways (the faint circle shows where it was)." Below that is a small live equation box:
+  - the general form (x₁ − a/2)² + x₂² = c + a²/4,
+  - the same equation with the current numbers (e.g. (x₁ − 0.50)² + x₂² = 3.15; a negative tilt shows "x₁ + …"),
+  - "center at x₁ = … · radius = …".
+  Tilt parts are colored gold and height parts blue, so each slider's effect is visible. The readout uses `tiltedPlaneScore`. The faint reference circle and center dot show in the 2D view only while the tilt is not 0.
+- Removed the separate "What if the plane tilts?" step, including its "Show the math" dropdown, the "tilting can't beat a level plane" sentence and the "← Tilt left / Tilt right →" labels. The `.dropdown` styles are gone from the revision copy, so there are no unused-CSS warnings.
+- Renumbered: XOR 8, "How many features" 9, guided path 10, "Try it yourself" 11, takeaway 12 (13 steps in total). Split view on steps 5–7. Tilt resets to 0 when leaving step 6 in either direction (previously step 8). The step 4 sentence "A plane can also tilt, and we'll come back to that." stays, and now points to step 6.
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:**
+- Correction to the earlier /revision entries: they said "no new warnings", but `src/routes/revision/+page.svelte` repeats the existing `+page.svelte` Svelte warning ("This reference only captures the initial value of `data`"), because it was copied from it.
+- Claude Code's test script needed fixes after renumbering (a renamed variable, a missing scroll to the XOR step); no site bugs.
+
+**Resolution:** The `data` warning is left as is, matching the original page (not raised with the user yet). Test script fixed.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (the only warnings are the chunk-size warning and the `data` warning above). At 1400×900 and 390×844, 39 checks pass at each size, with no console errors:
+- `/revision` has 13 steps, all of which activate. No "What if the plane tilts?" step remains.
+- Step 6:
+  - Two sliders, the optional label and the sideways note are present.
+  - At tilt 1.0 (height 2.90): equation "(x₁ − 0.50)² + x₂² = 3.15", center 0.50, radius 1.77 (matches `planeBowlCircle`), accuracy 81%.
+  - Tilt −0.8 shows "(x₁ + 0.40)²". Height 4 with tilt −0.8 gives "= 4.16".
+  - Leaving to step 7 or to step 5 resets the tilt to 0. Step 4 reads 100% with a level plane.
+- XOR gates and reveal, guided path A–D (90/88, 100/85, 100/83, 100/46), "Try it yourself" (picks kept), chart: as before at the new step numbers.
+- `/` still has 11 steps.
+- Step 6 screenshots checked at both sizes.
+
+**Next Steps:** User review of `/revision`. Open: Claude Code's stage D text and the "restore last stage" choice.
+
+## 2026-12-02: /revision step 6: tilt sentence, equation in a dropdown, faint circle removed
+
+**Task:** "right before the text "Tilt a(optional)", include a sentence saying "we can also tilt the plane. as you can see, it slides the circle around!" remove the faint circle that shows where it was. also, make the equation a dropdown so it is hidden unless users want to see it. make hte text default to "Plane height" and "Tilt"; only show c and a when they expand the equation"
+
+**Changes (completed, by Claude Code):**
+- Step 6: new sentence right before the tilt slider, "We can also tilt the plane. As you can see, it slides the circle around!" (user's wording, capitalized). It replaces the earlier "Tilting the plane just slides the circle sideways (the faint circle shows where it was)." line.
+- The live equation is now inside a "Show the equation" dropdown (`<details>`, closed by default). The `.dropdown` styles were added back to the revision copy.
+- Slider labels are "Plane height" and "Tilt" by default. "(optional)" was dropped, since the user asked for just "Tilt". They become "Plane height c" and "Tilt a" only while the dropdown is open (`bind:open`).
+- Removed the faint reference circle from the 2D view. `CollapseScene`'s `reference` prop became `centerDot`, which draws only the small center dot (still shown while the tilt is not 0). Claude Code kept the dot because only the circle was asked to go; it can be removed too.
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `src/components/three/CollapseScene.svelte`, `DEVLOG.md`
+
+**Issues Encountered:** In Claude Code's test script, the check "equation hidden when closed" used `offsetHeight`, which Chrome reports as 90 even for the hidden content of a closed `<details>`. The site was fine.
+
+**Resolution:** The check now uses `checkVisibility()`, which is false while the dropdown is closed.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 45 checks pass at each size, with no console errors:
+- Labels are "Plane height" / "Tilt" by default.
+- The sentence is present and sits directly before the tilt slider. No "faint circle" text remains.
+- The dropdown is closed by default and the equation is not visible. Opening it shows the equation and changes the labels to "Plane height c" / "Tilt a"; closing it changes them back.
+- Equation values: at tilt 1.0, height 2.90: (x₁ − 0.50)² + x₂² = 3.15, center 0.50, radius 1.77. Tilt −0.8 shows "x₁ + 0.40". Accuracy 81%.
+- The tilt reset when leaving step 6 and all other steps: as before.
+- Screenshots checked: desktop with the dropdown closed and tilt 1.0 (no faint circle; center dot visible); phone with it open.
+
+**Next Steps:** User review of step 6. Open: whether to keep the center dot; Claude Code's stage D text; the "restore last stage" choice.
+
+## 2026-12-02: Center dot kept; why the tilt is along x₁ only
+
+**Task:** "keep the dot. why did you make the decision to make the plane tilt along x1?"
+
+**Changes:** None. User decision: keep the center dot in step 6's 2D view. Claude Code explained where the x₁-only tilt came from. It was first designed by Claude Code in the original tilt slider (see the earlier "Tilt design" entry: "Only one tilt direction (along x₁) is offered, to keep to one control"). FEEDBACK_FIXES_SPEC.md then repeated it ("tilting along x₁ only"), and the scoring and drawing code (`scorePlane`, `planeBowlCircle`, `SeparatingPlane`) only supports a tilt along x₁.
+
+**Files Modified:** `DEVLOG.md`
+
+**Issues Encountered:** None.
+
+**Resolution:** No change unless the user asks for tilting along x₂ as well.
+
+**Testing:** None (no code changes).
+
+**Next Steps:** Open: Claude Code's stage D text; the "restore last stage" choice.
+
+## 2026-12-02: /revision: z in the equation + one-direction note; step 7 simplified; sandbox intro merged with the guided path
+
+**Task:** Three requests, sent one after another while Claude Code was working:
+1. "add a note below the equation saying "tilting along only one direction is shown for simplicity, but the plane can be tilted either way". also, since we were using z earlier, use z in the equations as well."
+2. "remove the "faint rings" highlights that happens when you hover over that text. for the "How can a linear classifier produce a circle?" section, remove the "Plane height" slider and snap to a point in the middle that separates the red and blue classes cleanly."
+3. "combine the "How many features should we add?" section and the "Adding features one step at a time" section. compress the text in the first section (the main point of the text should just to be to introduce adding multiple features and the new dataset)"
+
+**Changes (completed, by Claude Code):**
+- **Step 6 equation:** the height is now z instead of c, both in the equation ((x₁ − a/2)² + x₂² = z + a²/4) and in the open-dropdown label ("Plane height z"), matching step 4's "Plane height z". Below the equation, inside the dropdown: "Tilting along only one direction is shown for simplicity, but the plane can be tilted either way." (user's wording).
+- **Step 7:**
+  - "faint rings" is now plain text. The hover/focus/tap flash and its `.ring-cue` styles are removed; `CollapseScene`'s `flashKey` is no longer passed. Hovering a ring in the 2D view still shows its z, since the text "(hover over one to see its z)" refers to that.
+  - The "Plane height" slider is removed.
+  - The plane now always glides to the middle of the 100% range (z = 2.9), even if the reader's height was already 100%. Previously it only moved when the score was below 100%.
+  - The snap note now reads "(We moved the plane to the middle of the heights where every point is correctly classified.)" (Claude Code's wording). The old "to a height where every point is correctly classified" was misleading when the plane had already been at 100%. The note doesn't show if the plane was already at the middle.
+- **Sandbox:** "How many features should we add?" and the guided path are now one step (step 9), under the heading "How many features should we add?". The intro is compressed to two paragraphs (draft wording by Claude Code): adding several features at once, which lets the boundary bend into more shapes; and the new, messier dataset, ending "Let's add features one step at a time." Removed: the "more features seem better" paragraph, the straight-line baseline sentence (the plot now shows stage A directly), and the "Next, we'll add features…" lead-in. The stage texts, readouts and buttons follow, unchanged.
+- **Renumbered:** 12 steps in total. Guided path 9, "Try it yourself" 10, takeaway 11. The guided path starts at stage A, except coming back up from step 10 or later, which restores the last stage. `sandbox.baseline` is no longer used on `/revision` (still used on `/`).
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:**
+- The equation now uses z for the plane height, while z is also the name of the feature (z = x₁² + x₂²). Step 4 already labels the plane height "z", so this follows the existing convention, and the plane sits at the height where z equals that value.
+- Claude Code's test script needed several renumbering fixes (a collision in a two-pass renumber); no site bugs.
+
+**Resolution:** Kept z as asked. Test script fixed by hand.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 53 checks pass at each size, with no console errors:
+- `/revision` has 12 steps, all of which activate.
+- Step 6:
+  - Open-dropdown labels are "Plane height z" / "Tilt a".
+  - The equation contains "= z + a²/4" and no c.
+  - The one-direction note is present and visible when the dropdown is open.
+- Step 7:
+  - Entering from step 6 heights 1.5 (95%), 2.5 (100%) and 4 (92%) always ends at "z < 2.9", with the note shown.
+  - Re-entering when already at 2.9 shows no note.
+  - No slider. No `.ring-cue` element; the text reads "Each of the faint rings marks every spot…".
+- Step 9:
+  - It follows the XOR challenge directly and contains the new intro.
+  - No "tempting" / "best straight line" text, and no separate "Adding features one step at a time" heading.
+  - Stages A–D: 90/88, 100/85, 100/83, 100/46.
+  - "Start over" works. 10 → 9 restores D; 8 → 9 starts at A.
+- Step 10's picks are kept. The step 11 chart renders.
+- `/` is unchanged (11 steps).
+- Screenshots checked: step 9 at stage D (desktop), step 7 (phone).
+
+**Next Steps:** User review. Open: Claude Code's stage D text and the compressed intro wording; the "restore last stage" choice.
+
+## 2026-12-02: Step 6: center/radius line removed; what the equation shows
+
+**Task:** "remove the "center at x1" and "radius" part below the equations. also, what exactly are these equations showing? i initially thought z was equal to (x1-a/2)^2 ..., but after adding z into the equation, i see that is not the case. are these additional features?"
+
+**Changes (completed, by Claude Code):** Removed the "center at x₁ = … · radius = …" line (and its `.eq-key` style) from step 6's equation dropdown.
+
+**Explanation given (Claude Code):**
+- The equation is the 2D boundary: the points (x₁, x₂) where the bowl's height x₁² + x₂² equals the tilted plane's height h + a·x₁. Rearranged by completing the square, this gives (x₁ − a/2)² + x₂² = h + a²/4, a circle.
+- The "z" on its right-hand side is the plane's height setting (the cut value; step 4's "Plane height z"), not the feature z = x₁² + x₂². Using z for both caused the user's confusion. Claude Code had noted the overlap when making the change but kept z as asked.
+- These are not additional features. The features are still x₁, x₂ and z. The tilt a is a weight on x₁ and the height is the threshold: predict blue when z − a·x₁ < height. Those are classifier parameters, and (x₁ − a/2)² is only a rearrangement that shows the shape.
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:** The equation's notation is ambiguous (z means two things).
+
+**Resolution:** Pending the user's choice of notation (Claude Code suggested options; see Next Steps).
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). 54 checks pass at 1400×900 and 390×844, with no console errors. The step 6 equation at tilt 1.0, height 2.90 reads "(x₁ − 0.50)² + x₂² = 3.15", matching `planeBowlCircle` (center a/2, radius² = height + a²/4), and has no center/radius text.
+
+**Next Steps (planned, not done):** User to choose the equation notation, e.g. a different letter for the plane height, and/or showing the starting line x₁² + x₂² = h + a·x₁ before the rearranged one.
+
+## 2026-12-02: Step 9 intro sentence; percentage-only accuracy labels (design rule)
+
+**Task:** "keep as is for now and note as something to look at again later. let's move onto the "how many features should we add?" column. replace "Let's try adding features one step at a time." with "Let's try adding our circle feature first." keep the training and test accuracy, along with the "Best so far" percentages. you can remove the "-- of -- points on the correct side. note this as a design rule for any other accuracy labels"
+
+**Decisions (user):**
+- Step 6's equation notation stays as is for now. **To revisit later:** z on the right-hand side means the plane height, not the feature z = x₁² + x₂².
+- **Design rule:** accuracy labels show the percentage only, without the "… of … points on the correct side" line.
+
+**Changes (completed, by Claude Code):**
+- Step 9 intro: the last sentence of the dataset paragraph is now "Let's try adding our circle feature first." The rest of the paragraph keeps the user's own edits ("Here's a new dataset. It's a little messier than our first one…", "So far, we've added one new feature, z.…"), which were made directly in the file.
+- `Readout.svelte`: new optional `showCount` prop (default true, so `/` and the other steps are unchanged). When false, the "… of … points on the correct side" line is hidden, along with its 100% form, "All N points are on the correct side." The percentage, bar, green bar at 100% and the "Best so far" note stay.
+- Step 9's training and test readouts use `showCount={false}`.
+
+**Files Modified:** `src/components/Readout.svelte`, `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:**
+- The sentence's text in the file had been changed by the user, so Claude Code's first edit didn't match; it was redone against the current text.
+- The intro paragraph stays on the card at every stage, so "Let's try adding our circle feature first." is still shown at stages B–D.
+- Hiding the count line also hides the green "All 30 points are on the correct side." at 100% training (the bar still turns green).
+- The rule has only been applied to step 9 so far. The other readouts on `/revision` (steps 1, 4, 6, the XOR challenge and "Try it yourself") still show the count.
+
+**Resolution:** Pending the user's answers: whether to apply the rule to the other readouts now, and whether the intro sentence should change or hide after stage A.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). 57 checks pass at 1400×900 and 390×844, with no console errors:
+- Step 9 contains the new sentence and not "one step at a time."
+- Step 9 has no count lines, while both percentages and the best note remain.
+- Step 10 still has its two count lines.
+- Stage readouts are unchanged: 90/88, 100/85, 100/83, 100/46.
+- Stage D screenshot checked.
+
+**Next Steps:** User answers on the two open points above. To revisit later: the step 6 equation notation.

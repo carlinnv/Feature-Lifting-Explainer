@@ -6,7 +6,16 @@
 	//               it never looks like a success badge)
 	//   best        best `correct` so far: drawn as a tick on the bar with a "Best so far" note,
 	//               so a drop from it is easy to see (null = not shown)
-	let { correct, total, label = "Accuracy", celebrate = true, best = null } = $props();
+	//   showCount   the "… of … points on the correct side" line (default true). /revision design
+	//               rule (user decision): accuracy labels show the percentage only, no point count.
+	let {
+		correct,
+		total,
+		label = "Accuracy",
+		celebrate = true,
+		best = null,
+		showCount = true
+	} = $props();
 
 	const pct = $derived(Math.round((correct / total) * 100));
 	const bestPct = $derived(best === null ? null : Math.round((best / total) * 100));
@@ -25,13 +34,15 @@
 			<div class="best-tick" style:left="{bestPct}%" aria-hidden="true"></div>
 		{/if}
 	</div>
-	<span class="readout-note">
-		{#if perfect}
-			All {total} points are on the correct side.
-		{:else}
-			{correct} of {total} points on the correct side
-		{/if}
-	</span>
+	{#if showCount}
+		<span class="readout-note">
+			{#if perfect}
+				All {total} points are on the correct side.
+			{:else}
+				{correct} of {total} points on the correct side
+			{/if}
+		</span>
+	{/if}
 	{#if bestPct !== null}
 		<span class="best-note" class:below={belowBest}>
 			Best so far: {bestPct}%{#if belowBest}, {bestPct - pct} points higher than now{/if}

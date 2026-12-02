@@ -445,7 +445,7 @@
 						<p>
 							To the classifier, the plane is just <strong>a cut at one value of <i>z</i></strong>:
 							<!-- uses the plane height the reader chose (shared plane.t), live -->
-							points with <i>z</i> &lt; {cutValue} are predicted
+							here, points with <i>z</i> &lt; {cutValue} are predicted
 							<strong style:color={COLORS.blue}>blue</strong>, and points with <i>z</i> &gt;
 							{cutValue} are predicted <strong style:color={COLORS.red}>red</strong>.
 						</p>

@@ -63,10 +63,11 @@
 	// "How can a flat cut make a circle?" step's "points with z < … are predicted blue" sentence.
 	const cutValue = $derived(String(Number(plane.t.toFixed(2))));
 
-	// Entering the "How can a flat cut…?" step snaps the plane to a 100% cut (user decision), so the
-	// sentence above describes a perfect split. The perfect range is found once by scanning the
-	// slider's own steps; the plane glides to the middle of that range. If it was moved, a
-	// short note says so.
+	// Entering the "How can a flat cut…?" step snaps the plane to the middle of the 100% range
+	// (user decision), so the sentence above describes a clean split. /revision: this step has no
+	// slider, and the plane always goes to the middle, even if the reader's height was already
+	// 100% (user decision). The perfect range is found once by scanning the slider's own steps.
+	// If the plane was moved, a short note says so.
 	const PLANE_STEP = 0.05;
 	const perfectRange = (() => {
 		let lo = null;
@@ -82,15 +83,13 @@
 	})();
 	let snappedFrom = $state(null);
 
-	// "faint rings" text cue: each bump flashes the rings in the 4.4 2D view (CollapseScene).
-	let ringFlash = $state(0);
-	const flashRings = () => ringFlash++;
+	// (/revision: the "faint rings" hover/tap flash was removed by user decision.)
 	function snapToPerfectCut() {
-		if (perfectRange.lo === null || planeScore.current.correct === circles.length) return;
-		const from = plane.t;
+		if (perfectRange.lo === null) return;
 		// middle of the perfect range, on the slider's step grid (user decision: clearer split)
 		const to = Math.round((perfectRange.lo + perfectRange.hi) / 2 / PLANE_STEP) * PLANE_STEP;
-		snappedFrom = from;
+		if (Math.abs(plane.t - to) < 1e-6) return;
+		snappedFrom = plane.t;
 		gsap.to(plane, { t: to, duration: 0.7, ease: "power2.inOut" });
 	}
 
@@ -99,22 +98,25 @@
 
 	// Section 4.4: at step 5 the user clicks "Collapse into 2D", which splits the visual into the
 	// 3D view (left) and a clone that collapses into 2D (right). Kept through step 8 (tilt).
-	const split = $derived(step >= 5 && step <= 8 && collapse.on);
+	const split = $derived(step >= 5 && step <= 7 && collapse.on);
 	const showCollapseButton = $derived(step === 5 && !collapse.on);
 
-	// Step 8 (/revision): the plane can tilt. Readout and 2D circle use the tilted plane.
+	// Step 6 (/revision): optional tilt. Readout, equation and 2D circle use the tilted plane.
 	const TILT_STEP = 0.05;
 	const tiltedCorrect = $derived(tiltedPlaneScore.current.correct);
 	const tiltCircle = $derived(planeBowlCircle(plane.t, plane.tilt));
+	// the equation dropdown; c and a appear in the slider labels only while it is open
+	let eqOpen = $state(false);
 
-	// Section 4.5: the XOR challenge (step 9) replaces the visual with its own 3D (left) and 2D
+	// Section 4.5: the XOR challenge (step 8) replaces the visual with its own 3D (left) and 2D
 	// (right) views. The main scene stays mounted underneath (hidden) so scrolling back is seamless.
-	// The sandbox (steps 10–12) does the same with its own view on top; step 13 shows the chart.
-	// (The spec's "What we've learned so far" step was removed by user decision: too many sections.)
-	const inChallenge = $derived(step === 9);
-	const covered = $derived(step >= 9);
-	const inSandbox = $derived(step >= 10 && step <= 12);
-	const inTakeaway = $derived(step === 13);
+	// The sandbox (steps 9–10) does the same with its own view on top; step 11 shows the chart.
+	// (User decisions: the spec's "What we've learned so far" step and separate tilt step removed;
+	// "How many features should we add?" merged into the guided path.)
+	const inChallenge = $derived(step === 8);
+	const covered = $derived(step >= 8);
+	const inSandbox = $derived(step === 9 || step === 10);
+	const inTakeaway = $derived(step === 11);
 
 	const challengeCorrect = $derived(challengeScore.current.correct);
 	const challengeFeature = $derived(featureById(challenge.featureId));
@@ -137,8 +139,8 @@
 		submitMessage = "";
 	});
 
-	// Step 11: guided path. Fixed stages, each one change; separate from the reader's own picks
-	// in step 12 (user decision), so sandbox.selected is never touched here. Stage C includes
+	// Step 9: guided path. Fixed stages, each one change; separate from the reader's own picks
+	// in step 10 (user decision), so sandbox.selected is never touched here. Stage C includes
 	// x1, x2 (user decision, "for now"). Stage D shuffles the training labels (user decision).
 	// Numbers checked in Node (see DEVLOG): A 90/88, B 100/85, C 100/83, D 100/46.
 	const ALL_KEYS = ["r2", ...polyTerms(4).map((t) => t.key)];
@@ -164,10 +166,10 @@
 		freePlayEl?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
 	};
 	let freePlayEl = $state();
-	// last settled step, so step 11 knows which way the reader came from
+	// last settled step, so step 9 knows which way the reader came from
 	let prevStep = 0;
 
-	// Sandbox (steps 10–12). Draft wording by Claude Code; the user will revise.
+	// Sandbox (steps 9–10). Draft wording by Claude Code; the user will revise.
 	const nFeatures = $derived(sandbox.terms.length);
 	// the straight-line fit is exactly the starting x1, x2 pair
 	// Keep the sandbox's best test score so far (for the "Best so far" marker).
@@ -193,12 +195,12 @@
 			// Step 6's controls need the 2D view; if the user scrolled past without clicking, collapse now.
 			else if (s >= 6) collapse.on = true;
 			// Scrolling back above 4.5 hides its 3D view again, so it's re-earned next time.
-			if (s < 9) challenge.revealed = false;
-			// Tilt only exists in step 8; leaving it (either way) levels the plane again, so steps
-			// 6–7 and the 4.3 readout always show the untilted plane.
-			if (s !== 8 && plane.tilt !== 0) gsap.to(plane, { tilt: 0, duration: 0.4, ease: "power2.out" });
-			// Step 11 starts at stage A, except coming back up from free play (last stage).
-			if (s === 11 && prevStep !== 11) stage = prevStep >= 12 ? LAST_STAGE : 0;
+			if (s < 8) challenge.revealed = false;
+			// Tilt only exists in step 6; leaving it (either way) levels the plane again, so step 7
+			// and the 4.3 readout always show the untilted plane.
+			if (s !== 6 && plane.tilt !== 0) gsap.to(plane, { tilt: 0, duration: 0.4, ease: "power2.out" });
+			// Step 9 starts at stage A, except coming back up from free play (last stage).
+			if (s === 9 && prevStep !== 9) stage = prevStep >= 10 ? LAST_STAGE : 0;
 			prevStep = s;
 			// 4.2's lift: reset above it (button offered again); if the reader scrolled on to
 			// step 3 without clicking, lift anyway since the bowl step needs the 3D view.
@@ -257,13 +259,11 @@
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
 				</div>
 			{/if}
-			<!-- Sandbox (steps 10–12): its own 2D view on top of everything else. -->
+			<!-- Sandbox (steps 9–10): its own 2D view on top of everything else. -->
 			{#if inSandbox}
 				<div class="view view-top" transition:fade={{ duration: 400 }}>
 					<Canvas toneMapping={NoToneMapping}>
-						{#if step === 10}
-							<SandboxScene2D model={sandbox.baseline} points={sandbox.train} />
-						{:else if step === 11}
+						{#if step === 9}
 							<SandboxScene2D model={guided.model} points={guided.points} />
 						{:else}
 							<SandboxScene2D
@@ -275,7 +275,7 @@
 						{/if}
 					</Canvas>
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
-					{#if step === 12}
+					{#if step === 10}
 						<!-- ties back to the main linear-vs-curved idea (draft wording by Claude Code) -->
 						<p class="plot-note">
 							{#if nFeatures === 0}
@@ -293,7 +293,7 @@
 					{/if}
 				</div>
 			{/if}
-			<!-- Step 13: the takeaway chart (50 random datasets), in place of the sandbox plot. -->
+			<!-- Step 11: the takeaway chart (50 random datasets), in place of the sandbox plot. -->
 			{#if inTakeaway}
 				<div class="view view-top view-chart" transition:fade={{ duration: 400 }}>
 					<!-- the chart counts single terms only: up to 4th powers = 14 (x1² + x2² not counted) -->
@@ -318,8 +318,7 @@
 					<Canvas toneMapping={NoToneMapping}>
 						<CollapseScene
 							contours={step === 7 ? 1 : 0}
-							flashKey={ringFlash}
-							reference={step === 8 ? 1 : 0}
+							centerDot={step === 6 && Math.abs(plane.tilt) > 0.001 ? 1 : 0}
 						/>
 					</Canvas>
 					<span class="view-label">2D: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub></span>
@@ -390,7 +389,7 @@
 							<strong>Hover over any point</strong> on the graph to see its <i>z</i>.
 						</p>
 						<!-- Removed for now by user decision (wording felt confusing; to be revisited).
-						     Restore by uncommenting this and the .dropdown styles below.
+						     Restore by uncommenting this and the .dropdown styles from Index.svelte.
 						<details class="note dropdown">
 							<summary>Wait, are we allowed to do that?</summary>
 							<p>
@@ -481,9 +480,10 @@
 					</div>
 				</div>
 
-				<!-- 4.4, step 6: move the plane, watch the 2D boundary.
-				     A "Plane tilt" slider (bind:value={plane.tilt}, range ±TILT_MAX) was removed for now
-				     by user decision (possible confusion); the tilt support in the scenes is kept. -->
+				<!-- 4.4, step 6: move the plane, watch the 2D boundary. /revision: tilt slider with a one-
+				     sentence note (user wording) and the live boundary equation in a dropdown, hidden by
+				     default; the sliders only show c and a while it is open (user decision). Tilt is along
+				     x1 only; leaving this step levels the plane. -->
 				<div class="step" class:active={step === 6}>
 					<div class="card">
 						<p>
@@ -491,7 +491,7 @@
 							changes in the 2D view.
 						</p>
 						<label class="slider">
-							<span class="slider-label">Plane height</span>
+							<span class="slider-label">Plane height{#if eqOpen}&nbsp;<i>z</i>{/if}</span>
 							<input
 								type="range"
 								min={PLANE_MIN}
@@ -501,7 +501,45 @@
 							/>
 							<span class="slider-value">{plane.t.toFixed(2)}</span>
 						</label>
-						<Readout correct={planeCorrect} total={circles.length} />
+						<p class="tilt-note">
+							We can also tilt the plane. As you can see, it slides the circle around!
+						</p>
+						<label class="slider">
+							<span class="slider-label">Tilt{#if eqOpen}&nbsp;<i>a</i>{/if}</span>
+							<input
+								type="range"
+								min={-TILT_MAX}
+								max={TILT_MAX}
+								step={TILT_STEP}
+								bind:value={plane.tilt}
+							/>
+							<span class="slider-value">{fmt(plane.tilt)}</span>
+						</label>
+						<!-- Live boundary equation (draft by Claude Code): where the tilted plane meets the bowl.
+						     The height is called z, as in the earlier steps (user decision; in lift.js it is t).
+						     a/2 sets the centre, z + a²/4 the radius squared. -->
+						<details class="dropdown" bind:open={eqOpen}>
+							<summary>Show the equation</summary>
+						<div class="equation" aria-label="Boundary equation">
+							<p>
+								(<i>x</i><sub>1</sub> − <span class="eq-a"><i>a</i>/2</span>)<sup>2</sup> +
+								<i>x</i><sub>2</sub><sup>2</sup> =
+								<span class="eq-z"><i>z</i> + <i>a</i><sup>2</sup>/4</span>
+							</p>
+							<p>
+								(<i>x</i><sub>1</sub> {tiltCircle.cx < -0.0025 ? "+" : "−"}
+								<span class="eq-a">{fmt(Math.abs(tiltCircle.cx))}</span>)<sup>2</sup> +
+								<i>x</i><sub>2</sub><sup>2</sup> =
+								<span class="eq-z">{(tiltCircle.r * tiltCircle.r).toFixed(2)}</span>
+							</p>
+						</div>
+						<!-- user wording -->
+						<p class="eq-note">
+							Tilting along only one direction is shown for simplicity, but the plane can be tilted
+							either way.
+						</p>
+						</details>
+						<Readout correct={tiltedCorrect} total={circles.length} />
 					</div>
 				</div>
 
@@ -513,36 +551,22 @@
 						<h3 class="card-title">How can a linear classifier produce a circle?</h3>
 						<p>
 							To the classifier, the plane is just <strong>a cut at one value of <i>z</i></strong>:
-							<!-- uses the plane height the reader chose (shared plane.t), live -->
-							points with <i>z</i> &lt; {cutValue} are predicted
+							<!-- the snapped plane height (shared plane.t); no slider on this step in /revision -->
+							here, points with <i>z</i> &lt; {cutValue} are predicted
 							<strong style:color={COLORS.blue}>blue</strong>, and points with <i>z</i> &gt;
 							{cutValue} are predicted <strong style:color={COLORS.red}>red</strong>.
 						</p>
 						{#if snappedFrom !== null}
 							<p class="snap-note" transition:fade={{ duration: 300 }}>
-								(We moved the plane to a
-								height where every point is correctly classified.)
+								(We moved the plane to the middle of the heights where every point is correctly
+								classified.)
 							</p>
 						{/if}
 						<p>
-							Each of the
-							<!-- hovering / focusing / tapping this flashes every ring in the 2D view -->
-							<span
-								class="ring-cue"
-								role="button"
-								tabindex="0"
-								onmouseenter={flashRings}
-								onfocus={flashRings}
-								onclick={flashRings}
-								onkeydown={(e) => (e.key === "Enter" || e.key === " ") && flashRings()}
-								>faint rings</span
-							>
-							marks every spot with the same <i>z</i>, like the contour lines on a hiking map
-							(hover over one to see its <i>z</i>). Because <i>z</i> only depends on how far a spot
-							is from the center, every ring is a circle.
+							Each of the faint rings marks every spot with the same <i>z</i>, like the contour lines on a hiking map. Hover over one to see its <i>z</i>.
 						</p>
 						<p>
-							The classifier's boundary is just the spots where <i>z</i> = {cutValue} exactly, so
+							Notice that the classifier's boundary is just the spots where <i>z</i> = {cutValue} exactly, so
 							it's a ring like these.
 						</p>
 						<!-- Replaces "The cut is flat; the circle comes from the feature." (user found it
@@ -553,104 +577,11 @@
 							appears when we look back at the original <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub>
 							plot.
 						</p>
-						<label class="slider">
-							<span class="slider-label">Plane height</span>
-							<input
-								type="range"
-								min={PLANE_MIN}
-								max={PLANE_MAX}
-								step="0.05"
-								bind:value={plane.t}
-							/>
-							<span class="slider-value">{plane.t.toFixed(2)}</span>
-						</label>
 					</div>
 				</div>
 
-				<!-- Step 8 (/revision, Part 3): the plane can tilt. Draft wording from FEEDBACK_FIXES_SPEC.md
-				     (tilt sentence reworded by user decision). Tilt is along x1 only. -->
+				<!-- 4.5, step 8: XOR challenge — choose the constructed feature, then slide the plane -->
 				<div class="step" class:active={step === 8}>
-					<div class="card">
-						<h3 class="card-title">What if the plane tilts?</h3>
-						<p>
-							So far we've only slid the plane up and down. But a flat plane can also tilt.
-							<strong>Try it yourself:</strong> tilt the plane and watch the 2D view.
-						</p>
-						<label class="slider">
-							<span class="slider-label">Plane height</span>
-							<input
-								type="range"
-								min={PLANE_MIN}
-								max={PLANE_MAX}
-								step="0.05"
-								bind:value={plane.t}
-							/>
-							<span class="slider-value">{plane.t.toFixed(2)}</span>
-						</label>
-						<label class="slider">
-							<span class="slider-label">Plane tilt</span>
-							<input
-								type="range"
-								min={-TILT_MAX}
-								max={TILT_MAX}
-								step={TILT_STEP}
-								bind:value={plane.tilt}
-								aria-valuetext="tilt {fmt(plane.tilt)}"
-							/>
-							<span class="slider-value">{fmt(plane.tilt)}</span>
-						</label>
-						<div class="tilt-ends" aria-hidden="true">
-							<span>← Tilt left</span><span>Tilt right →</span>
-						</div>
-						<Readout correct={tiltedCorrect} total={circles.length} />
-						<p>
-							Tilting doesn't bend the circle. It just slides it sideways (the faint circle shows
-							where it was) and makes it a little bigger. However you move or tilt a flat plane, the
-							cut through the bowl always lands as a circle. The circle shape comes from the bowl,
-							that is, from our feature <i>z</i>. The plane only decides where the circle sits and
-							how big it is.
-						</p>
-						<p>
-							For this dataset, tilting can't beat a level plane, because the blue points are
-							centered on the origin. That's why we kept the plane level until now.
-						</p>
-						<details class="note dropdown">
-							<summary>Show the math</summary>
-							<p>
-								A tilted plane is <i>z</i> = <i>c</i> + <i>a</i>·<i>x</i><sub>1</sub>, where
-								<i>c</i> is the height and <i>a</i> is the tilt. The boundary is where the bowl meets
-								the plane:
-							</p>
-							<p class="math">
-								<i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup> = <i>c</i> +
-								<i>a</i>·<i>x</i><sub>1</sub>
-							</p>
-							<p>Moving terms around (completing the square) gives</p>
-							<p class="math">
-								(<i>x</i><sub>1</sub> − <i>a</i>/2)<sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup> =
-								<i>c</i> + <i>a</i><sup>2</sup>/4
-							</p>
-							<p>
-								which is still a circle. Its center moves to <i>x</i><sub>1</sub> = <i>a</i>/2 and
-								its radius grows to √(<i>c</i> + <i>a</i><sup>2</sup>/4). Tilting along
-								<i>x</i><sub>2</sub> as well (<i>z</i> = <i>c</i> + <i>a</i>·<i>x</i><sub>1</sub> +
-								<i>b</i>·<i>x</i><sub>2</sub>) moves the center to (<i>a</i>/2, <i>b</i>/2).
-							</p>
-							<p>
-								Right now: center <i>x</i><sub>1</sub> = {fmt(tiltCircle.cx)}, radius
-								{tiltCircle.r.toFixed(2)}.
-							</p>
-							<p>
-								In words: the classifier weighs <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub> and
-								<i>z</i> and compares the total to a cut-off. Its weights tilt the plane, and the
-								cut-off sets the height. That weighted sum is what "linear" means.
-							</p>
-						</details>
-					</div>
-				</div>
-
-				<!-- 4.5, step 9: XOR challenge — choose the constructed feature, then slide the plane -->
-				<div class="step" class:active={step === 9}>
 					<div class="card">
 						<p><strong>Your turn.</strong> Here's a new dataset.</p>
 						<p>
@@ -663,8 +594,7 @@
 						<p>
 							<!-- No plane is visible before solving (3D view is hidden), so this talks about the
 							     cut value and the gold boundary instead (wording by Claude Code). -->
-							<strong>Try it yourself:</strong> pick a feature, then slide the cut value. The gold
-							boundary marks every spot where <i>z</i> equals the cut. Points on one side are predicted
+							<strong>Try it yourself:</strong> pick a feature, then slide the cut value. Points on one side of the boundary are predicted
 							<strong style:color={COLORS.blue}>blue</strong> and points on the other side
 							<strong style:color={COLORS.red}>red</strong>, whichever way gets more points right.
 							Can you find a feature that gets every point right?
@@ -731,44 +661,26 @@
 					</div>
 				</div>
 
-				<!-- Sandbox, step 10: adding many features, and why "more is better" seems reasonable.
-				     Leads into steps 11–12, which test that assumption. (User decision: no prediction
-				     buttons.) Draft wording by Claude Code. -->
-				<div class="step" class:active={step === 10}>
+				<!-- Sandbox, step 9 (/revision): "How many features should we add?" merged with the guided
+				     path (user decision). The intro is compressed to two points: adding several features at
+				     once, and the new dataset (draft wording by Claude Code). Guided path: one change per
+				     click, no choices. Stage texts: draft wording from FEEDBACK_FIXES_SPEC.md; stage D
+				     text and the label explanation by Claude Code. -->
+				<div class="step" class:active={step === 9}>
 					<div class="card">
 						<h3 class="card-title">How many features should we add?</h3>
 						<p>
-							So far, we've added one new feature at a time. But nothing stops us from adding several
-							at once: <i>x</i><sub>1</sub><sup>2</sup>, <i>x</i><sub>2</sub><sup>2</sup>,
+							So far, we've added one new feature, z. But we can also add several at once:
+							<i>x</i><sub>1</sub><sup>2</sup>, <i>x</i><sub>2</sub><sup>2</sup>,
 							<i>x</i><sub>1</sub> · <i>x</i><sub>2</sub>, <i>x</i><sub>1</sub><sup>3</sup>, and so
-							on. Each new feature gives the flat cut one more direction to tilt in, so back on the
-							2D plot its boundary can bend into more and more shapes.
+							on. Each one lets the boundary bend into more shapes back on the 2D plot.
 						</p>
 						<p>
-							That makes it tempting to think that more features are always better. One good feature
-							took us from no straight line working to a perfect score. And if a feature turns out to
-							be useless, the classifier can just ignore it, so adding it shouldn't hurt.
-						</p>
-						<p>
-							Here's a new dataset, laid out like the first one but messier: the
+							Here's a new dataset. It's a little messier than our first one. The
 							<strong style:color={COLORS.blue}>blue</strong> and
-							<strong style:color={COLORS.red}>red</strong> points overlap a little, like real data
-							usually does. The gold line is the best straight line the computer could find using
-							just <i>x</i><sub>1</sub> and <i>x</i><sub>2</sub>.
+							<strong style:color={COLORS.red}>red</strong> points overlap a little, like real data might.
+							Let's try adding our circle feature first.
 						</p>
-						<p>
-							Next, we'll add features one step at a time and see what happens. Then you'll get to
-							choose your own.
-						</p>
-					</div>
-				</div>
-
-				<!-- Step 11 (/revision, Part 5): guided path, one change per click, no choices. Stage
-				     texts: draft wording from FEEDBACK_FIXES_SPEC.md; stage D text and the label
-				     explanation by Claude Code. -->
-				<div class="step" class:active={step === 11}>
-					<div class="card">
-						<h3 class="card-title">Adding features one step at a time</h3>
 						{#key stage}
 							<div in:fade={{ duration: 300 }}>
 								{#if stage === 0}
@@ -800,10 +712,12 @@
 								{/if}
 							</div>
 						{/key}
+						<!-- percentages only, no "… of … points" line (user design rule) -->
 						<Readout
 							label="Training points (the ones it learned from)"
 							correct={guided.train.correct}
 							total={guided.train.total}
+							showCount={false}
 						/>
 						<Readout
 							label="New test points (never seen)"
@@ -811,6 +725,7 @@
 							total={guided.test.total}
 							celebrate={false}
 							best={guidedBest}
+							showCount={false}
 						/>
 						{#if stage === 0}
 							<button class="card-btn" onclick={nextStage}>
@@ -837,9 +752,9 @@
 					</div>
 				</div>
 
-				<!-- Sandbox, step 12: Try it yourself. Tap features to give them to the classifier and watch the
+				<!-- Sandbox, step 10: Try it yourself. Tap features to give them to the classifier and watch the
 				     boundary and both accuracies. Draft wording by Claude Code. -->
-				<div class="step" class:active={step === 12} bind:this={freePlayEl}>
+				<div class="step" class:active={step === 10} bind:this={freePlayEl}>
 					<div class="card">
 						<h3 class="card-title">Try it yourself</h3>
 						<!-- Goal: option (a) chosen by the user after the 88% check (no feature set reaches
@@ -875,9 +790,9 @@
 					</div>
 				</div>
 
-				<!-- Step 13 (/revision, Part 5): the takeaway. Draft wording from FEEDBACK_FIXES_SPEC.md.
+				<!-- Step 11 (/revision, Part 5): the takeaway. Draft wording from FEEDBACK_FIXES_SPEC.md.
 				     Visual: SummaryChart (50 random datasets). -->
-				<div class="step" class:active={step === 13}>
+				<div class="step" class:active={step === 11}>
 					<div class="card">
 						<h3 class="card-title">The takeaway</h3>
 						<p>
@@ -1073,7 +988,7 @@
 		border-left: 1px solid var(--color-border);
 	}
 
-	/* Sandbox (steps 10–12) and chart (13): full-panel view above the challenge views. */
+	/* Sandbox (steps 9–10) and chart (11): full-panel view above the challenge views. */
 	.view-top {
 		left: 0;
 		width: 100%;
@@ -1235,21 +1150,6 @@
 		margin-top: 1rem;
 	}
 
-	/* "faint rings": hover/focus/tap to flash the rings in the 2D view */
-	.ring-cue {
-		font-weight: 700;
-		text-decoration: underline dotted;
-		text-underline-offset: 0.2em;
-		cursor: pointer;
-	}
-
-	.ring-cue:hover,
-	.ring-cue:focus-visible {
-		background: var(--color-gray-100);
-		border-radius: 0.2em;
-		outline: none;
-	}
-
 	.snap-note {
 		margin-top: -0.25rem;
 		font-family: var(--font-sans);
@@ -1264,10 +1164,16 @@
 		line-height: 1.25;
 	}
 
-	/* Collapsible note: step 8's "Show the math" (/revision). 4.2's "Wait, are we allowed to
-	   do that?" dropdown stays removed (user decision). */
+	/* Step 6: tilt sentence, and the equation dropdown (same styles as Index.svelte's
+	   commented-out .dropdown) */
+	.tilt-note {
+		margin: 1rem 0 0;
+	}
+
 	.dropdown {
-		margin: 0 0 1rem;
+		margin-top: 1rem;
+		font-family: var(--font-sans);
+		font-size: var(--14px, 14px);
 	}
 
 	.dropdown summary {
@@ -1299,25 +1205,35 @@
 		transform: rotate(45deg);
 	}
 
-	.dropdown p {
-		margin: 0.6rem 0 0;
-	}
-
-	.dropdown {
-		margin-top: 1rem;
-	}
-
-	.dropdown .math {
+	.equation {
+		margin-top: 0.5rem;
+		font-family: var(--font-serif);
+		font-size: var(--16px, 16px);
+		padding: 0.5rem 0.75rem;
 		text-align: center;
+		background: var(--color-gray-50);
+		border-radius: var(--radius-sm);
+		font-variant-numeric: tabular-nums;
 	}
 
-	/* "← Tilt left / Tilt right →" under the tilt slider */
-	.tilt-ends {
-		display: flex;
-		justify-content: space-between;
-		margin-top: 0.25rem;
-		font-family: var(--font-sans);
-		font-size: var(--14px, 14px);
+	.equation p {
+		margin: 0.15rem 0;
+	}
+
+	/* a (tilt) parts and z (height) parts, so the reader can see which number each slider moves */
+	.eq-a {
+		color: #8a5a00;
+		font-weight: 700;
+	}
+
+	.eq-z {
+		color: #2f5f8a;
+		font-weight: 700;
+	}
+
+	.eq-note {
+		margin: 0.5rem 0 0;
+		font-weight: 400;
 		color: var(--color-fg-light);
 	}
 
@@ -1338,7 +1254,7 @@
 		margin-bottom: 0.5rem;
 	}
 
-	/* Step 11: text-style buttons ("Start over", "Now it's your turn…") */
+	/* Step 9: text-style buttons ("Start over", "Now it's your turn…") */
 	.link-btn {
 		padding: 0;
 		font-family: var(--font-sans);
@@ -1366,7 +1282,7 @@
 		color: var(--color-fg-light);
 	}
 
-	/* Step 13: the chart sits above the sandbox view */
+	/* Step 11: the chart sits above the sandbox view */
 	.view-chart {
 		z-index: calc(var(--z-base) + 2);
 	}

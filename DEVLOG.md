@@ -1777,3 +1777,70 @@ So the surface is low in the middle and rises outward. At k = 30 the averages ju
 - Screenshots checked: step 9 (desktop, before and after rotating; phone, after a roll), step 11 Boundary (desktop), Sweep at k = 30 (phone).
 
 **Next Steps:** User review. Still open: step 6 equation notation; whether to bring back the XOR option later.
+
+## 2026-12-02: Step 12 ending takeaway; step 11 weight sentence; "Best so far" removed
+
+**Task:** "edit the "What happened?" section to be more of an ending section. rather than compare the ramps to our bowl, end on a general takeaway", then (sent while Claude Code was working) "add another change: One sentence in step 11 (draft): "Each ramp gets a weight: how strongly it counts. A big weight makes that ramp rise steeply; a small one makes it rise gently."" and "remove the "Best so far: 83%, 10 points higher than now" statement under "New test points (NEVER SEEN)""
+
+**Changes (completed, by Claude Code):**
+- **Step 12:** the bowl-comparison paragraph is replaced by a closing takeaway (Claude Code's draft), set off by a thin divider:
+  - "**The takeaway.** All the way through, the classifier itself never changed: it only ever made one flat cut. What changed was the features we gave it. A feature we chose by looking at the data, the distance from the center, solved the ring in one step. Random ramps knew nothing about the data, but with enough of them, they found the circle too."
+  - "Either way, the real test is the new points the classifier has never seen, not the training points. Once it has enough features, it can get every training point right, and that alone doesn't tell you whether it learned the pattern."
+
+  The chart explanation (first two paragraphs) is unchanged. The stage C bowl sentence in step 10 and the bowl paragraph in step 9 stay.
+- **Step 11:** the user's sentence ("Each ramp gets a weight: how strongly it counts. A big weight makes that ramp rise steeply; a small one makes it rise gently.") now sits directly above the ramp gallery, which shows each ramp's weight, so it is visible in the Boundary view only (like the gallery).
+- **Step 11:** the "Best so far" note and its gold tick on the test readout are removed, along with the code that tracked the best score. The tick was removed too because, without the note, it would be unexplained. This was the only "Best so far" left on `/revision`; `/` still has its own.
+
+**Files Modified:** `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:** The weight sentence says a weight makes a ramp "rise", but weights can be negative (the gallery shows e.g. "weight −0.53"). A negative weight flips the ramp so it slopes down.
+
+**Resolution:** The user's wording was used as given. The negative-weight point is flagged to the user.
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 103 checks pass at each size, with no console errors:
+- Step 12 ends with "…whether it learned the pattern." and no longer mentions the bowl.
+- The weight sentence is present, directly above the gallery label.
+- Step 11 has no "Best so far" note or tick, before or after moving the slider.
+- Step 12 desktop screenshot checked.
+
+**Next Steps:** User decision on the negative-weight wording. Still open: step 6 equation notation; whether to bring back the XOR option.
+
+## 2026-12-02: Ending moved to its own step with a rotating, morphing surface
+
+**Task:** "actually, separate the final part into one section. make it a rotating view of the bowl graph (if possible, make it morph between the bowl and some other cool visualizations as it rotates). change "The takeaway." to "Some things to take away:""
+
+**Changes (completed, by Claude Code):**
+- **New step 13, "Some things to take away:"** (`/revision` now has 14 steps). The heading is the user's text. The card holds the earlier takeaway as three bullet points (Claude Code's split of the previous two paragraphs):
+  - The classifier itself never changed: it only ever made one flat cut. What changed was the features we gave it.
+  - A feature we chose by looking at the data, the distance from the center, solved the ring in one step. Random ramps knew nothing about the data, but with enough of them, they found the circle too.
+  - The real test is the new points the classifier has never seen, not the training points. Once it has enough features, it can get every training point right, and that alone doesn't tell you whether it learned the pattern.
+
+  Step 12 ("What happened?") now has only its two chart paragraphs.
+- **New `EndingScene3D.svelte`:**
+  - A surface over a disk around the data (radius 2.9), slowly rotating (0.18 rad/s).
+  - It holds each shape for 2.4 s, then morphs to the next over 1.6 s, in a loop: our bowl z = x₁² + x₂² → the XOR saddle z = x₁·x₂ → one random ramp (step 9's first ramp) → 300 random ramps added up (the guided path's stage E fit, seed 671) → back to the bowl.
+  - Each shape is scaled so its tallest point reaches the same height. The original circles points ride the surface.
+  - A caption under the surface names the current shape (e.g. "z = x₁ · x₂: the XOR feature"), switching halfway through each morph.
+  - With prefers-reduced-motion, it shows the bowl, still.
+  - A disk instead of the full square keeps the saddle's corners from shooting off-screen.
+
+**Files Modified:** `src/components/three/EndingScene3D.svelte` (new), `src/components/RevisionIndex.svelte`, `DEVLOG.md`
+
+**Issues Encountered:**
+- The first build crashed the page on reaching step 13 (the page's error boundary removed everything; console: "e.subscribe is not a function"). A local variable named `state` made `$state(...)` act as a store subscription.
+- While checking, the step 11 "Best so far" note and tick (removed in the previous entry) turned out to be back in `RevisionIndex.svelte`. The user's latest commit, fb88555, also contains them. The rest of that round's changes were still there, so an older copy of the file was most likely saved over that one change (e.g. by an editor).
+- The 300-ramp surface is uneven toward the edge of the disk, away from the data. Its tallest points sit there, so the middle of that shape looks flatter than the others.
+
+**Resolution:**
+- Renamed the variable to `morph`, with a comment explaining why.
+- Re-applied the "Best so far" removal, since that was the user's last instruction on it. Flagged to the user.
+- The 300-ramp surface is left as is (it's what the fit actually looks like).
+
+**Testing (run by Claude Code with a scripted headless Chrome; not yet tested by the user):** `npm run build` succeeds (only the existing chunk-size and `data` warnings). At 1400×900 and 390×844, 107 checks pass at each size, with no console errors:
+- 14 steps, all activate.
+- Step 12 has only the chart explanation.
+- Step 13 has the heading and 3 bullets, and its view has a canvas (chart gone). The view keeps changing (rotation). Within about 18 s, the caption shows all four shapes: "z = x12 + x22: our bowl", "z = x1 · x2: the XOR feature", "one random ramp", "300 random ramps, added up".
+- Step 11 has no "Best so far" again.
+- Screenshots checked: desktop (saddle; 300 ramps) and phone (saddle).
+
+**Next Steps:** User review of the ending, and confirmation that "Best so far" should stay removed. Still open: step 6 equation notation; negative-weight wording in step 11; XOR option.

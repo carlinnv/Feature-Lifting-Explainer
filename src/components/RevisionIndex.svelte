@@ -26,6 +26,7 @@
 	import SandboxScene2D from "$components/three/SandboxScene2D.svelte";
 	import HingeLines from "$components/three/HingeLines.svelte";
 	import RampScene3D from "$components/three/RampScene3D.svelte";
+	import EndingScene3D from "$components/three/EndingScene3D.svelte";
 	import RampGallery from "$components/RampGallery.svelte";
 	import RandomFeaturesChart from "$components/RandomFeaturesChart.svelte";
 	import {
@@ -119,6 +120,15 @@
 	const sweepView = $derived(step === 11 && free.view === "sweep");
 	const inSandbox = $derived(step >= 9 && step <= 11 && !sweepView);
 	const inTakeaway = $derived(step === 12);
+	// Step 13: the ending (user request), a rotating surface morphing between the page's features.
+	const inEnding = $derived(step === 13);
+	const ENDING_CAPTIONS = [
+		"<i>z</i> = <i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup>: our bowl",
+		"<i>z</i> = <i>x</i><sub>1</sub> · <i>x</i><sub>2</sub>: the XOR feature",
+		"one random ramp",
+		"300 random ramps, added up"
+	];
+	let endingShape = $state(0);
 
 	const challengeCorrect = $derived(challengeScore.current.correct);
 	const challengeFeature = $derived(featureById(challenge.featureId));
@@ -189,8 +199,7 @@
 		showHinges: true,
 		// SWEEP_TOGGLE_SPEC.md: "boundary" (2D plot) | "sweep" (the averaged chart, with a marker)
 		view: "boundary",
-		showTest: false,
-		best: null
+		showTest: false
 	});
 	const freeK = $derived(K_STOPS[free.kIndex]);
 	const K30_INDEX = K_STOPS.indexOf(N_TRAIN);
@@ -204,15 +213,9 @@
 	const freeModel = $derived(rfFit(freeData.train, freeRamps, freeK));
 	const freeTrain = $derived(rfAccuracy(freeModel, freeData.train));
 	const freeTest = $derived(rfAccuracy(freeModel, freeData.test));
-	// "best so far" starts fresh in this step; a new dataset has a new test set, so it resets
-	$effect(() => {
-		const c = freeTest.correct;
-		if (free.best === null || c > free.best) free.best = c;
-	});
+	// (The "Best so far" note and tick on the test readout were removed by user decision.)
 	function setDataset(d) {
-		if (free.dataset === d) return;
 		free.dataset = d;
-		free.best = null;
 	}
 
 	// 2-decimal display without "-0.00" (the x1·x2 slider passes through tiny negatives near 0)
@@ -364,6 +367,17 @@
 							onclick={() => setView("sweep")}>Sweep</button
 						>
 					</div>
+				</div>
+			{/if}
+			<!-- Step 13: the ending, a slowly rotating surface that morphs between the page's features -->
+			{#if inEnding}
+				<div class="view view-top view-ending" transition:fade={{ duration: 400 }}>
+					<Canvas toneMapping={NoToneMapping}>
+						<EndingScene3D onshape={(i) => (endingShape = i)} />
+					</Canvas>
+					{#key endingShape}
+						<span class="ending-caption" in:fade={{ duration: 400 }}>{@html ENDING_CAPTIONS[endingShape]}</span>
+					{/key}
 				</div>
 			{/if}
 			<!-- Step 12: the sweep chart (50 random datasets + ramp sets). -->
@@ -748,7 +762,7 @@
 							<i>z</i> = <i>x</i><sub>1</sub><sup>2</sup> + <i>x</i><sub>2</sub><sup>2</sup>. That
 							feature gave every point a number, and when we drew that number as height, the points
 							formed a bowl. A ramp also gives every point a number. Drawn as height (the 3D view), it
-							makes a flat floor on the white side and a straight slope on the shaded side, like a
+							makes a flat floor on the white side and a straight slope on the gradient side, like a
 							ramp. Drag the 3D view to rotate it.
 						</p>
 						<p>
@@ -856,8 +870,7 @@
 					<div class="card">
 						<h3 class="card-title">Try it yourself</h3>
 						<p>
-							Drag the number of ramps from 1 to 1,000 and watch the test score. Where does it get
-							worse? Does it keep getting worse? Try rerolling the ramps.
+							Drag the number of ramps from 1 to 1,000 and watch the test score.
 							Flip to <strong>Sweep</strong> to see the same experiment repeated on 50 random datasets
 							and ramp sets.
 						</p>
@@ -922,10 +935,14 @@
 							correct={freeTest.correct}
 							total={freeTest.total}
 							celebrate={false}
-							best={free.best}
 							showCount={false}
 						/>
 						{#if free.view === "boundary"}
+							<!-- user's draft wording; sits with the gallery, which shows each ramp's weight -->
+							<p class="weight-note">
+								Each ramp gets a weight: how strongly it counts. A big weight makes that ramp rise
+								steeply; a small one makes it rise gently.
+							</p>
 							<p class="gallery-label">Ramps with the biggest weights (hover to find their hinge):</p>
 							<RampGallery ramps={freeModel.ramps} weights={freeModel.weights} n={6} bind:highlight />
 						{/if}
@@ -949,18 +966,30 @@
 							one with the smallest weights, the smoothest. That's why adding random features doesn't
 							automatically mean memorizing the data.
 						</p>
-						<p>
-							<!-- bowl connection (user request; draft wording by Claude Code). Checked in Node
-							     for ramp seed 671: low centre rising outward at 10, 300 and 1,000 ramps; at 30
-							     the surface swings 15–30× more around each ring. -->
-							This is our bowl again. With <i>z</i> = <i>x</i><sub>1</sub><sup>2</sup> +
-							<i>x</i><sub>2</sub><sup>2</sup>, we chose the bowl ourselves and cut it with a flat
-							plane. With ramps, the computer adds them up, each times its weight, and builds its own
-							surface out of flat pieces. For the circles, it's a rough bowl, low in the middle and
-							high at the edges, and the boundary is where a flat cut meets it, just like the plane
-							through our bowl. At 30 ramps, that surface is crumpled, which is why the boundary goes
-							wild.
-						</p>
+					</div>
+				</div>
+
+				<!-- Step 13: the ending, its own section (user request). Heading text from the user; the
+				     points are Claude Code's draft, from the earlier takeaway paragraphs. -->
+				<div class="step" class:active={step === 13}>
+					<div class="card">
+						<h3 class="card-title">Some things to take away:</h3>
+						<ul class="takeaways">
+							<li>
+								The classifier itself never changed: it only ever made one flat cut. What changed was
+								the features we gave it.
+							</li>
+							<li>
+								A feature we chose by looking at the data, the distance from the center, solved the
+								ring in one step. Random ramps knew nothing about the data, but with enough of them,
+								they found the circle too.
+							</li>
+							<li>
+								The real test is the new points the classifier has never seen, not the training
+								points. Once it has enough features, it can get every training point right, and that
+								alone doesn't tell you whether it learned the pattern.
+							</li>
+						</ul>
 					</div>
 				</div>
 			</Scrolly>
@@ -1413,6 +1442,10 @@
 		font-weight: 700;
 	}
 
+	.weight-note {
+		margin: 1rem 0 0;
+	}
+
 	.gallery-label {
 		margin: 1rem 0 0;
 		font-family: var(--font-sans);
@@ -1505,6 +1538,37 @@
 		left: 50%;
 		width: 50%;
 		border-left: 1px solid var(--color-border);
+	}
+
+	/* Step 13: the ending */
+	.takeaways {
+		margin: 0;
+		padding-left: 1.25rem;
+	}
+
+	.takeaways li {
+		margin-bottom: 0.6rem;
+	}
+
+	.view-ending {
+		z-index: calc(var(--z-base) + 2);
+	}
+
+	/* names the shape on screen; sits under the surface */
+	.ending-caption {
+		position: absolute;
+		left: 50%;
+		bottom: calc(50% - 46cqmin);
+		transform: translateX(-50%);
+		padding: 0.25rem 0.75rem;
+		font-family: var(--font-serif);
+		font-size: var(--16px, 16px);
+		color: var(--color-fg);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: 999px;
+		white-space: nowrap;
+		pointer-events: none;
 	}
 
 	/* Step 12: the chart sits above the sandbox view */
